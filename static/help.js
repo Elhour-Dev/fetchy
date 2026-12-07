@@ -105,7 +105,7 @@
       id: 'g_format', title: '"Format not available"',
       match: /format.{0,20}(is )?not available|requested format|no such format|no formats/i,
       why: 'The site gave no format Fetchy can use. Often it needs a login.',
-      fix: ['Pick another quality, or the best one.', 'Click "Update tools".', 'Log in (see "Log in to YouTube or Instagram").', 'Click "Try again".']
+      fix: ['Click "Update tools".', 'Pick another quality, or the best one.', 'Log in (see "Log in to YouTube or Instagram").', 'Click "Try again".']
     }
   ];
 
@@ -261,14 +261,6 @@
     var yes = el('button', { type: 'button', 'class': 'fhBtn primary', text: 'Log in' });
     var no = el('button', { type: 'button', 'class': 'fhBtn', text: 'Not now' });
     yes.addEventListener('click', function () {
-      if (window.fetchyDesktop && window.fetchyDesktop.youtubeLogin) {   // the app: log in inside a window, then retry
-        yes.disabled = true;
-        window.fetchyDesktop.youtubeLogin().then(function (text) {
-          if (!text) return;
-          return api('DELETE', '/api/cookies').then(function () { return api('POST', '/api/cookies/file', { text: text }); });
-        }).catch(function () {}).then(function () { yes.disabled = false; closeAsk(true); });
-        return;
-      }
       afterClose = askCont; askCont = null;   // the link goes on when Help closes
       closeAsk(false);
       openHelp('login');

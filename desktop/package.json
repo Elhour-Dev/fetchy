@@ -1,7 +1,7 @@
 {
   "name": "fetchly-desktop",
   "productName": "Fetchy",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Fetchy - download videos and images",
   "author": "Fetchy",
   "main": "main.js",
@@ -23,8 +23,6 @@
     "files": [
       "main.js",
       "update.js",
-      "login.js",
-      "preload.js",
       "splash.html",
       "splash-preload.js",
       "package.json",

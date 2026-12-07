@@ -53,7 +53,7 @@ _KNOWN_ERRORS = (
     (("video unavailable",), "This video isn't available. It may have been removed or blocked in your region."),
     (("this video is not available",), "This video isn't available in your region."),
     (("unsupported url",), "This site isn't supported. Paste a direct video or a supported page URL."),
-    (("requested format is not available",), "That quality isn't available for this video. Fetch the link again and choose another quality."),
+    (("requested format is not available",), "Fetchy couldn't get this video. Click \"Update tools\" at the bottom of the page, then try again."),
     (("live event",), "Live streams aren't supported. Wait until the stream has ended."),
     (("is live",), "Live streams aren't supported. Wait until the stream has ended."),
     (("http error 403",), "The site refused the download (HTTP 403). It may require cookies or a different link."),

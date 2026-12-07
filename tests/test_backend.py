@@ -503,3 +503,21 @@ def test_video_info_refuses_unsupported_link_at_once(client, monkeypatch):
     assert r.status_code == 422
     assert r.json()["error"] == "unsupported_link"
     assert "Snapchat" in r.json()["message"]
+
+
+def test_missing_format_error_points_to_update_tools():
+    from fetchy.errors import friendly_ytdlp_error
+
+    message = friendly_ytdlp_error(Exception("ERROR: [youtube] x: Requested format is not available."))
+    assert "Update tools" in message
+
+
+def test_older_downloaded_ytdlp_is_ignored(tmp_path):
+    from fetchy import engine
+
+    package = tmp_path / "yt_dlp"
+    package.mkdir()
+    (package / "version.py").write_text("__version__ = '2000.01.01'", encoding="utf-8")
+    assert not engine._use_downloaded(tmp_path)
+    (package / "version.py").write_text("__version__ = '2999.01.01'", encoding="utf-8")
+    assert engine._use_downloaded(tmp_path)

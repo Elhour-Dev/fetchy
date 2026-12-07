@@ -28,7 +28,8 @@ function download(url, dest) {
     fs.writeFileSync(path.join(pyDir, 'python312._pth'), ['python312.zip', '.', '../pylib', '../app', ''].join(String.fromCharCode(10)));
   }
   const lib = path.join(vendor, 'pylib');
-  if (!fs.existsSync(path.join(lib, 'yt_dlp'))) {
+  fs.rmSync(lib, { recursive: true, force: true });   // always reinstall, so the installer ships the newest yt-dlp
+  {
     execFileSync('python', ['-m', 'pip', 'install', '--target', lib, '--only-binary', ':all:',
       '--disable-pip-version-check', 'pip', '-r', path.join(root, 'requirements.txt')], { stdio: 'inherit' });
     // Compile the packages with the bundled Python, with "pylib" as their path (not this PC's folder).
