@@ -28,6 +28,8 @@ def base_options() -> dict[str, Any]:
         "socket_timeout": 30,
         "retries": 3,
         "fragment_retries": 3,
+        # Sites that send video in many small pieces (HLS/DASH): get 4 at a time, much faster.
+        "concurrent_fragment_downloads": 4,
         "extractor_retries": 2,
         "nocheckcertificate": False,
         "http_headers": {"User-Agent": USER_AGENT},

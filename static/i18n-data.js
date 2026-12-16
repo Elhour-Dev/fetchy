@@ -77,6 +77,7 @@ window.FETCHY_I18N = {
     'Waiting for other downloads…': ['En attente des autres téléchargements…', 'في انتظار التنزيلات الأخرى…'],
     'Merging video & audio…': ['Fusion de la vidéo et de l\'audio…', 'جارٍ دمج الفيديو والصوت…'],
     'Preparing download…': ['Préparation du téléchargement…', 'جارٍ تجهيز التنزيل…'],
+    'Downloading the part…': ['Téléchargement de l’extrait…', 'جارٍ تنزيل الجزء…'],
     'Finishing up…': ['Finalisation…', 'جارٍ الإنهاء…'],
     'saved to your Downloads folder': ['enregistré dans votre dossier Téléchargements', 'تم الحفظ في مجلد التنزيلات'],
     'available for 1 hour': ['disponible pendant 1 heure', 'متاح لمدة ساعة واحدة'],
@@ -287,7 +288,18 @@ window.FETCHY_I18N = {
     'YouTube often blocks downloads when you are not logged in. Set up your login once now, and your downloads work later.': ['YouTube bloque souvent les téléchargements quand vous n\'êtes pas connecté. Configurez votre connexion une fois maintenant, et vos téléchargements fonctionneront ensuite.', 'غالبًا يحظر YouTube التنزيلات عندما لا تكون مسجّلًا للدخول. أعدّ تسجيل الدخول مرة واحدة الآن لتعمل تنزيلاتك لاحقًا.'],
     'Log in': ['Se connecter', 'تسجيل الدخول'],
     'Not now': ['Pas maintenant', 'ليس الآن'],
-    'Fetchy error details': ['Détails de l\'erreur Fetchy', 'تفاصيل خطأ Fetchy']
+    'Fetchy error details': ['Détails de l\'erreur Fetchy', 'تفاصيل خطأ Fetchy'],
+    'Download only a part': ['Télécharger seulement une partie', 'تنزيل جزء فقط'],
+    'Start time': ['Heure de début', 'وقت البداية'],
+    'End time': ['Heure de fin', 'وقت النهاية'],
+    'to': ['à', 'إلى'],
+    'end': ['fin', 'النهاية'],
+    'Write times like 1:20 or 1:02:03. Leave both empty for the whole video.': ['Écrivez les temps comme 1:20 ou 1:02:03. Laissez vide pour toute la vidéo.', 'اكتب الأوقات مثل 1:20 أو 1:02:03. اترك الحقلين فارغين لتنزيل الفيديو كاملًا.'],
+    'Skip sponsor segments (YouTube)': ['Ignorer les passages sponsorisés (YouTube)', 'تخطي المقاطع الإعلانية (YouTube)'],
+    'Write times like 1:20 or 1:02:03.': ['Écrivez les temps comme 1:20 ou 1:02:03.', 'اكتب الأوقات مثل 1:20 أو 1:02:03.'],
+    'Add an end time: this video\'s length is not known.': ['Ajoutez une heure de fin : la durée de cette vidéo est inconnue.', 'أضف وقت النهاية: مدة هذا الفيديو غير معروفة.'],
+    'The end time is after the end of the video.': ['L\'heure de fin dépasse la fin de la vidéo.', 'وقت النهاية بعد نهاية الفيديو.'],
+    'The end time must be at least 1 second after the start time.': ['L\'heure de fin doit être au moins 1 seconde après le début.', 'يجب أن يكون وقت النهاية بعد البداية بثانية واحدة على الأقل.']
   },
 
   patterns: [

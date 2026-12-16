@@ -34,6 +34,7 @@ class DownloadService : Service() {
         private val pool = Executors.newFixedThreadPool(MAX_AT_ONCE)
 
         private fun pid(d: Dl) = "dl-${d.id}"
+        private val ITEM_RE = Regex("Downloading (?:item|video) (\\d+) of (\\d+)")
 
         /** Start a download that was just added to [State.dls]. */
         fun start(ctx: Context, d: Dl) =
@@ -46,7 +47,20 @@ class DownloadService : Service() {
                 if (d.phase == Dl.Phase.QUEUED) { State.dls.remove(d); State.changed(); return }
             }
             try { YoutubeDL.getInstance().destroyProcessById(pid(d)) } catch (_: Exception) {}
+            stopFfmpeg("/job-${d.id}/")
         }
+
+        /** ffmpeg (it downloads a part itself) keeps running when Python is killed: stop the one writing into this job's folder. */
+        private fun stopFfmpeg(folder: String) = Thread {
+            repeat(4) {
+                File("/proc").listFiles()?.forEach { p ->
+                    val pid = p.name.toIntOrNull() ?: return@forEach
+                    val cmd = try { File(p, "cmdline").readText() } catch (_: Exception) { return@forEach }
+                    if ("libffmpeg" in cmd && folder in cmd) android.os.Process.killProcess(pid)
+                }
+                Thread.sleep(700)
+            }
+        }.start()
     }
 
     @Volatile private var lastStart = 0
@@ -87,8 +101,10 @@ class DownloadService : Service() {
         val audio = d.audio
         val codec = d.codec
         val label = d.label.ifEmpty { getString(if (audio) R.string.dl_audio else R.string.q_best) }
-        val subs = d.subs
+        val clip = d.clipStart != null || d.clipEnd != null
+        val subs = if (clip) null else d.subs   // subtitles are not cut to the part: they would be out of sync
         val subsAuto = d.subsAuto
+        val sponsors = d.sponsors && !clip   // a clip has its own times: no segments cut out of it
         val playlist = false   // whole playlists have their own screen and service
         val dir = File(cacheDir, "job-${d.id}")
         d.stage = State.Stage.FETCH; d.percent = 0; d.text = getString(R.string.dl_fetching)
@@ -116,8 +132,15 @@ class DownloadService : Service() {
                         if (subsAuto) addOption("--write-auto-subs")
                     }
                 }
+                if (clip) {   // only this part; copied without re-encoding (cut at the nearest keyframe), fast on a phone
+                    val fmtT = { s: Double -> "%.3f".format(java.util.Locale.ROOT, s) }
+                    addOption("--download-sections", "*${fmtT(d.clipStart ?: 0.0)}-${d.clipEnd?.let(fmtT) ?: "inf"}")
+                }
+                if (x && sponsors) addOption("--sponsorblock-remove", "sponsor")
                 addOption("--no-mtime")
                 addOption("--socket-timeout", "60")
+                addOption("-N", "4")   // pieces of HLS/DASH videos 4 at a time
+                addOption("--cache-dir", Tools.ytCache(this@DownloadService).absolutePath)
                 addOption("--trim-filenames", "120")
                 addOption("-o", dir.absolutePath + (if (playlist) "/%(playlist_index)03d - %(title).70s [%(id)s].%(ext)s" else "/%(title).80s [%(id)s].%(ext)s"))
                 val c = Tools.cookiesFile(this@DownloadService)
@@ -126,7 +149,7 @@ class DownloadService : Service() {
             var last = -1
             val progress: (Float, Long, String?) -> Unit = { p, _, line ->
                 val l = line ?: ""
-                Regex("Downloading (?:item|video) (\\d+) of (\\d+)").find(l)?.let {
+                ITEM_RE.find(l)?.let {
                     d.item = getString(R.string.dl_video_n_of, it.groupValues[1].toInt(), it.groupValues[2].toInt()) + " · "
                     d.stage = State.Stage.FETCH; last = -1
                 }
@@ -144,7 +167,7 @@ class DownloadService : Service() {
                         d.percent = pct
                         d.text = getString(R.string.dl_downloading_pct, pct)
                         State.changed()
-                        notify(summary())
+                        notifyThrottled()
                     }
                 }
             }
@@ -165,7 +188,7 @@ class DownloadService : Service() {
                 execute(request(fmt, aud, x))
             }
             // Cover art / subtitles are a bonus: if adding them fails, download again without them.
-            val extras = !playlist && (audio || subs != null)
+            val extras = !playlist && (audio || subs != null || sponsors)
             fun run(fmt: String, aud: Boolean) {
                 if (!extras) { runOnce(fmt, aud, false); return }
                 try { runOnce(fmt, aud, true) }
@@ -250,9 +273,14 @@ class DownloadService : Service() {
         }
         val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
             ?: throw IllegalStateException("Could not save to the Downloads folder.")
-        contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out) } }
-        cv.clear(); cv.put(MediaStore.Downloads.IS_PENDING, 0)
-        contentResolver.update(uri, cv, null, null)
+        try {
+            contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out) } }
+            cv.clear(); cv.put(MediaStore.Downloads.IS_PENDING, 0)
+            contentResolver.update(uri, cv, null, null)
+        } catch (e: Exception) {
+            try { contentResolver.delete(uri, null, null) } catch (_: Exception) {}   // no half-saved file left in Downloads
+            throw e
+        }
         return Saved(f.name, uri, mime)
     }
 
@@ -286,6 +314,16 @@ class DownloadService : Service() {
             b.addAction(Notification.Action.Builder(null, getString(R.string.common_cancel), cancel).build())
         }
         return b.build()
+    }
+
+    @Volatile private var lastNotify = 0L
+
+    /** Progress changes: Android ignores more than a few updates a second, so send at most two. */
+    private fun notifyThrottled() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNotify < 500) return
+        lastNotify = now
+        notify(summary())
     }
 
     private fun notify(n: Notification) {

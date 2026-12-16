@@ -47,6 +47,7 @@ class Job:
     progress: dict[str, Any] = field(default_factory=_empty_progress)
     video: dict[str, Any] | None = None
     thumbnail_url: str | None = None
+    raw_info: dict[str, Any] | None = None   # yt-dlp's answer from the details step, reused by the download
     cancel_requested: bool = False   # the user pressed Cancel; the download stops at the next progress step
 
     def public_status(self) -> dict[str, Any]:
@@ -162,6 +163,8 @@ class JobStore:
         removed_jobs = 0
         with self._lock:
             for job_id, job in list(self._jobs.items()):
+                if job.raw_info is not None and now - job.updated_at > timedelta(minutes=15):
+                    job.raw_info = None   # not downloaded soon: free the memory (the download then asks the site again)
                 if job.state in _BUSY_STATES:
                     continue
                 expiry = job.expires_at

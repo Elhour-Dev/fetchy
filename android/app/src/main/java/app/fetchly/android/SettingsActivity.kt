@@ -43,6 +43,16 @@ class SettingsActivity : ThemedActivity() {
         }, 6)
         box.add(nt, 16)
 
+        val yt = card()
+        yt.addView(label(getString(R.string.set_downloads), 18f, bold = true))
+        yt.add(android.widget.CheckBox(this).apply {
+            text = getString(R.string.set_skip_sponsors); textSize = 15f; setTextColor(col(R.color.text))
+            isChecked = Quality.sponsorsOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> Quality.setSponsorsOn(this@SettingsActivity, on) }
+        }, 6)
+        yt.add(label(getString(R.string.set_skip_sponsors_note), 14f, R.color.muted), 4)
+        box.add(yt, 16)
+
         val ck = card()
         ck.addView(label(getString(R.string.set_cookies), 18f, bold = true))
         cookieInfo = label("", 14f, R.color.muted)

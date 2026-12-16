@@ -23,7 +23,7 @@ from ..jobs import Job, job_store
 from ..playlist_zip import extract_playlist_info_sync
 from ..ratelimit import rate_limit
 from ..urls import ensure_public_url, unsupported_link
-from ..utils import utc_now
+from ..utils import parse_clock, utc_now
 from ..video import DOWNLOAD_POOL, download_video_sync, extract_video_info_sync
 
 router = APIRouter()
@@ -38,6 +38,9 @@ class VideoDownloadRequest(BaseModel):
     job_id: str = Field(min_length=1, max_length=64)
     quality: str = Field(min_length=1, max_length=16)
     subs: str | None = Field(default=None, max_length=32)   # subtitle language to embed (video only)
+    start: str | None = Field(default=None, max_length=16)  # download only a part: "1:20"
+    end: str | None = Field(default=None, max_length=16)    # ... to "2:45" (empty = to the end)
+    skip_sponsors: bool = False                              # YouTube: cut out sponsor segments (SponsorBlock)
 
 
 def get_job_or_404(job_id: str) -> Job:
@@ -49,6 +52,28 @@ def get_job_or_404(job_id: str) -> Job:
     if not job:
         raise HTTPException(status_code=404, detail="That download link has expired or no longer exists.")
     return job
+
+
+def _clip_range(start: str | None, end: str | None, duration: float | None) -> tuple[float, float] | None:
+    """The part to download in seconds, or None for the whole video."""
+    try:
+        begin, finish = parse_clock(start), parse_clock(end)
+    except ValueError:
+        raise FriendlyError("Write times like 1:20 or 1:02:03.", 400, "bad_clip_time") from None
+    if begin is None and finish is None:
+        return None
+    begin = begin or 0.0
+    if finish is None:
+        if not duration:
+            raise FriendlyError("Add an end time: this video's length is not known.", 400, "bad_clip_time")
+        finish = duration
+    if duration and finish > duration + 1:
+        raise FriendlyError("The end time is after the end of the video.", 400, "bad_clip_time")
+    if finish - begin < 1:
+        raise FriendlyError("The end time must be at least 1 second after the start time.", 400, "bad_clip_time")
+    if begin == 0 and duration and finish >= duration:
+        return None   # the whole video
+    return (begin, finish)
 
 
 def _offer_best_only(job: Job, url: str) -> None:
@@ -116,6 +141,7 @@ async def video_info(payload: UrlRequest) -> dict[str, Any]:
         state="ready",
         video=video,
         thumbnail_url=info["thumbnail_url"],
+        raw_info=info.get("raw_info"),
         expires_at=utc_now() + timedelta(seconds=config.DOWNLOAD_TTL_SECONDS),
     )
     return {"job_id": job.id, "state": "ready", "video": video}
@@ -141,6 +167,7 @@ async def video_download(payload: VideoDownloadRequest) -> dict[str, Any]:
     sub_options = {item["code"]: item for item in job.video.get("subtitles", [])}
     if subs and (subs not in sub_options or payload.quality in AUDIO_KEYS):
         subs = None   # unknown language, or audio-only: nothing to embed
+    clip = None if job.video.get("is_playlist") else _clip_range(payload.start, payload.end, job.video.get("duration"))
     job_store.update(
         job.id,
         state="downloading",
@@ -156,7 +183,9 @@ async def video_download(payload: VideoDownloadRequest) -> dict[str, Any]:
         },
     )
     subs_auto = bool(subs and sub_options[subs]["auto"])
-    asyncio.get_running_loop().run_in_executor(DOWNLOAD_POOL, download_video_sync, job.id, payload.quality, subs, subs_auto)
+    asyncio.get_running_loop().run_in_executor(
+        DOWNLOAD_POOL, download_video_sync, job.id, payload.quality, subs, subs_auto, clip, payload.skip_sponsors,
+    )
     return {"job_id": job.id, "state": "downloading"}
 
 

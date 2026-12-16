@@ -1,5 +1,8 @@
+import importlib
 import json
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -521,3 +524,148 @@ def test_older_downloaded_ytdlp_is_ignored(tmp_path):
     assert not engine._use_downloaded(tmp_path)
     (package / "version.py").write_text("__version__ = '2999.01.01'", encoding="utf-8")
     assert engine._use_downloaded(tmp_path)
+
+
+# --- Clip, sponsor skip and info reuse -----------------------------------------
+@pytest.mark.parametrize(("text", "seconds"), [("1:20", 80), ("1:02:03", 3723), ("95", 95), ("95.5", 95.5), ("", None), (None, None), ("61:00", 3660)])
+def test_parse_clock(text, seconds):
+    assert utils.parse_clock(text) == seconds
+
+
+@pytest.mark.parametrize("text", ["1:60", "a", "1:2:3:4", "-5"])
+def test_parse_clock_rejects(text):
+    with pytest.raises(ValueError):
+        utils.parse_clock(text)
+
+
+def test_clip_range_rules():
+    from fetchy.web.routes_video import _clip_range
+
+    assert _clip_range(None, None, 300) is None
+    assert _clip_range("0:00", "5:00", 300) is None          # the whole video
+    assert _clip_range("1:00", None, 300) == (60, 300)
+    assert _clip_range(None, "0:30", None) == (0, 30)
+    for start, end, duration in [("x", "1:00", 300), ("1:00", None, None), ("1:00", "9:00", 300), ("1:00", "1:00", 300)]:
+        with pytest.raises(FriendlyError):
+            _clip_range(start, end, duration)
+
+
+def test_sponsor_skip_has_plain_fallback():
+    rich, plain = formats.extra_attempts("720", None, False, sponsors=True)
+    keys = [pp["key"] for pp in rich["postprocessors"]]
+    assert "SponsorBlock" in keys and "ModifyChapters" in keys
+    assert plain == {}
+    rich, plain = formats.extra_attempts("audio", None, False, sponsors=True)
+    assert "SponsorBlock" in [pp["key"] for pp in rich["postprocessors"]]
+    assert "SponsorBlock" not in [pp["key"] for pp in plain.get("postprocessors", [])]
+
+
+def test_download_route_passes_clip_and_sponsors(client, monkeypatch):
+    job = jobs.job_store.create(kind="video", url="https://example.com/v", state="ready")
+    jobs.job_store.update(job.id, video={"title": "v", "duration": 300, "formats": [{"key": "best"}]})
+    started = {}
+    monkeypatch.setattr("fetchy.web.routes_video.download_video_sync", lambda *a: started.update(args=a))
+    r = client.post("/api/video/download", json={"job_id": job.id, "quality": "best", "start": "1:00", "end": "9:00"})
+    assert r.status_code == 400 and r.json()["error"] == "bad_clip_time"
+    assert jobs.job_store.get(job.id).state == "ready"   # a bad time does not leave the job stuck
+    r = client.post("/api/video/download", json={"job_id": job.id, "quality": "best", "start": "1:00", "end": "2:00", "skip_sponsors": True})
+    assert r.status_code == 200
+    time.sleep(0.2)
+    assert started["args"][4] == (60, 120) and started["args"][5] is True
+
+
+def test_clip_sets_download_ranges(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DOWNLOADS_DIR", tmp_path)
+    seen = []
+    monkeypatch.setattr(engine.yt_dlp, "YoutubeDL", _fake_ydl(seen.append))
+    job = _ready_job()
+    video.download_video_sync(job.id, "best", subs="en", clip=(60.0, 120.0), sponsors=True)
+    assert jobs.job_store.get(job.id).state == "complete"
+    assert len(seen) == 1 and "force_keyframes_at_cuts" not in seen[0]   # no slow re-encode
+    assert callable(seen[0]["download_ranges"])
+    keys = [pp["key"] for pp in seen[0].get("postprocessors", [])]
+    assert "SponsorBlock" not in keys and "FFmpegEmbedSubtitle" not in keys   # no sponsor cut or subtitles in a clip
+
+
+def test_clip_passes_system_proxy_to_ffmpeg(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DOWNLOADS_DIR", tmp_path)
+    monkeypatch.setattr(video.urllib.request, "getproxies", lambda: {"https": "http://127.0.0.1:7897"})
+    seen = []
+    monkeypatch.setattr(engine.yt_dlp, "YoutubeDL", _fake_ydl(seen.append))
+    video.download_video_sync(_ready_job().id, "best", clip=(1.0, 5.0))
+    assert seen[0]["proxy"] == "http://127.0.0.1:7897"   # ffmpeg does not read the Windows proxy setting itself
+    monkeypatch.setattr(video.urllib.request, "getproxies", lambda: {"https": "socks4://127.0.0.1:1080"})
+    seen.clear()
+    video.download_video_sync(_ready_job().id, "best", clip=(1.0, 5.0))
+    assert "proxy" not in seen[0]   # ffmpeg cannot use a SOCKS proxy: leave it as before
+
+
+def test_cancel_stops_clip_ffmpeg():
+    job = _ready_job()
+    killed = []
+
+    class Proc:
+        def poll(self):
+            return None
+
+        def kill(self):
+            killed.append(True)
+
+    with video._stop_ffmpeg_on_cancel(job.id):
+        video._clip_ffmpeg[threading.get_ident()] = Proc()
+        jobs.job_store.get(job.id).cancel_requested = True
+        time.sleep(1.5)
+    assert killed and not video._clip_ffmpeg
+    external = importlib.import_module(engine.yt_dlp.__name__ + ".downloader.external")
+    assert external.Popen.fetchy_tracked   # yt-dlp's ffmpeg runs are tracked
+
+
+def test_saved_info_is_reused_then_falls_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DOWNLOADS_DIR", tmp_path)
+    calls = []
+
+    def make(fail_reuse):
+        class FakeYDL:
+            def __init__(self, opts):
+                self.opts = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def _write(self):
+                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
+                return {"title": "t"}
+
+            def process_ie_result(self, info, download):
+                calls.append("reuse")
+                if fail_reuse == "pp":   # an extra failed after the download: asking the site again would not help
+                    y = engine.yt_dlp.utils
+                    try:
+                        raise y.PostProcessingError("sponsor cut failed")
+                    except y.PostProcessingError:
+                        raise y.DownloadError("Postprocessing failed", sys.exc_info()) from None
+                if fail_reuse == "after":   # video saved, then an extra failed with no cause attached (like SponsorBlock)
+                    self._write()
+                    raise engine.yt_dlp.utils.DownloadError("Unable to communicate with SponsorBlock API")
+                if fail_reuse:
+                    raise RuntimeError("old links")
+                return self._write()
+
+            def extract_info(self, url, download):
+                calls.append("fresh")
+                return self._write()
+
+        return FakeYDL
+
+    for fail, expected in [(False, ["reuse"]), (True, ["reuse", "fresh"]), ("pp", ["reuse"]), ("after", ["reuse"])]:
+        calls.clear()
+        monkeypatch.setattr(engine.yt_dlp, "YoutubeDL", make(fail))
+        job = _ready_job()
+        jobs.job_store.update(job.id, raw_info={"id": "x"})
+        video.download_video_sync(job.id, "best")
+        assert calls == expected
+        done = jobs.job_store.get(job.id)
+        assert done.state == ("error" if fail in ("pp", "after") else "complete") and done.raw_info is None

@@ -120,6 +120,8 @@ class PlaylistService : Service() {
                 if (Pl.audio) { addOption("-x"); addOption("--audio-format", "mp3"); addOption("--audio-quality", "192K") }
                 else addOption("--merge-output-format", "mp4")
                 addOption("--no-mtime")
+                addOption("-N", "4")   // pieces of HLS/DASH videos 4 at a time
+                addOption("--cache-dir", Tools.ytCache(this@PlaylistService).absolutePath)
                 addOption("-o", dir.absolutePath + "/" + stem.replace("%", "%%") + ".%(ext)s")
                 val c = Tools.cookiesFile(this@PlaylistService)
                 if (c.exists()) addOption("--cookies", c.absolutePath)

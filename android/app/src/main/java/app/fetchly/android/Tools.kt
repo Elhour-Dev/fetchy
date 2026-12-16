@@ -35,6 +35,8 @@ class Dl(
     val label: String = "", val subs: String? = null, val subsAuto: Boolean = false,
     val info: java.io.File? = null,   // the video info saved by the quality picker (null = ask the site again)
     val name: String = "",            // video title, when known
+    val clipStart: Double? = null, val clipEnd: Double? = null,   // only this part of the video, in seconds
+    val sponsors: Boolean = false,    // cut out YouTube sponsor segments (SponsorBlock)
 ) {
     enum class Phase { QUEUED, RUNNING, DONE, ERROR }
 
@@ -54,7 +56,7 @@ class Dl(
     val active get() = phase == Phase.QUEUED || phase == Phase.RUNNING
 
     /** A copy to try again (asks the site again, so an old saved answer is not reused). */
-    fun again() = Dl(State.nextId(), url, format, audio, codec, label, subs, subsAuto, null, name)
+    fun again() = Dl(State.nextId(), url, format, audio, codec, label, subs, subsAuto, null, name, clipStart, clipEnd, sponsors)
 
     companion object {
         /** A problem that is not a download (no link shared, tools did not start): shown as an error card. */
@@ -86,6 +88,9 @@ object Tools {
 
     fun cookiesFile(ctx: Context) = java.io.File(ctx.filesDir, "cookies.txt")
 
+    /** yt-dlp's own cache (YouTube player work). The library turns it off unless a folder is given. */
+    fun ytCache(ctx: Context) = java.io.File(ctx.cacheDir, "yt-dlp")
+
     class UpdateResult(val ok: Boolean, val message: String, val version: String)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -103,6 +108,7 @@ object Tools {
             val after = version(ctx)
             if (after == "unknown") throw IllegalStateException("New version did not start")
             prefs(ctx).edit().putLong("last_update", System.currentTimeMillis()).apply()
+            ytCache(ctx).deleteRecursively()   // a new yt-dlp starts with a clean cache
             val msg = if (r == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) ctx.getString(R.string.tools_up_to_date, after)
             else ctx.getString(R.string.tools_updated, before, after)
             return UpdateResult(true, msg, after)

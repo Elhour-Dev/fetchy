@@ -48,6 +48,10 @@
     subsCheck: $('subsCheck'),
     subsLang: $('subsLang'),
     notifyCheck: $('notifyCheck'),
+    clipRow: $('clipRow'),
+    clipStart: $('clipStart'),
+    clipEnd: $('clipEnd'),
+    sponsorCheck: $('sponsorCheck'),
     historySection: $('historySection'),
     historyCount: $('historyCount'),
     historyList: $('historyList'),
@@ -479,6 +483,10 @@
       els.videoThumbFallback.hidden = false;
     }
 
+    els.clipRow.hidden = Boolean(video.is_playlist);
+    els.clipRow.open = false;
+    els.clipStart.value = '';
+    els.clipEnd.value = '';
     els.videoQuality.replaceChildren();
     (video.formats || []).forEach((format) => {
       const option = document.createElement('option');
@@ -694,7 +702,7 @@
     let text = 'Downloading…';
     if (stage === 'queued') text = 'Waiting for other downloads…';
     else if (stage === 'processing' || stage === 'packaging') text = 'Merging video & audio…';
-    else if (stage === 'starting') text = 'Preparing download…';
+    else if (stage === 'starting') text = row.clip ? 'Downloading the part…' : 'Preparing download…';
     else if (stage === 'complete') text = 'Finishing up…';
     row.q('stage').textContent = text;
     if (stage === 'processing' || stage === 'packaging') row.q('percent').textContent = '100%';
@@ -703,7 +711,7 @@
     row.q('eta').textContent = stage === 'downloading' && progress.eta != null
       ? `${formatEta(progress.eta)} left`
       : '—';
-    row.q('bar').classList.toggle('soft-pulse', stage === 'processing');
+    row.q('bar').classList.toggle('soft-pulse', stage === 'processing' || (row.clip && stage === 'starting'));
     row.stage = stage;
   }
 
@@ -804,7 +812,11 @@
     const jobId = state.video.jobId;
     const video = state.video.data || {};
     const quality = noInfo ? 'best' : els.videoQuality.value;
-    const subs = noInfo ? null : chosenSubtitles();
+    let subs = noInfo ? null : chosenSubtitles();
+    const start = noInfo || els.clipRow.hidden || !els.clipRow.open ? '' : els.clipStart.value.trim();
+    const end = noInfo || els.clipRow.hidden || !els.clipRow.open ? '' : els.clipEnd.value.trim();
+    const skipSponsors = els.sponsorCheck.checked;
+    if (start || end) subs = null;   // subtitles are not cut to the part
     const label = noInfo ? 'Best quality' : (currentFormat()?.label || '');
     const url = video.webpage_url || normalizeUrlInput(els.videoUrl.value);
     askNotifyPermission();
@@ -815,14 +827,15 @@
     try {
       await api('/api/video/download', {
         method: 'POST',
-        body: { job_id: jobId, quality, subs },
+        body: { job_id: jobId, quality, subs, start: start || null, end: end || null, skip_sponsors: skipSponsors },
         timeout: 60000,
       });
       addDownloadRow({
         id: jobId,
         title: video.title || '',
         url,
-        label: [label, subs ? `subtitles: ${subs}` : ''].filter(Boolean).join(' + '),
+        clip: Boolean(start || end),
+        label: [label, subs ? `subtitles: ${subs}` : '', (start || end) ? `clip ${start || '0:00'}–${end || 'end'}` : ''].filter(Boolean).join(' + '),
       });
       if (state.video.jobId === jobId) {   // still showing this video: clear it for the next link
         els.videoUrl.value = '';
@@ -1055,6 +1068,8 @@
     els.videoQuality.addEventListener('change', updateFormatHint);
     els.subsCheck.addEventListener('change', () => pref.set('subs', els.subsCheck.checked ? '1' : '0'));
     els.subsLang.addEventListener('change', () => pref.set('sublang', els.subsLang.value));
+    els.sponsorCheck.checked = pref.get('sponsors', '0') === '1';
+    els.sponsorCheck.addEventListener('change', () => pref.set('sponsors', els.sponsorCheck.checked ? '1' : '0'));
     els.notifyCheck.checked = pref.get('notify', '1') === '1';
     els.notifyCheck.addEventListener('change', () => {
       pref.set('notify', els.notifyCheck.checked ? '1' : '0');

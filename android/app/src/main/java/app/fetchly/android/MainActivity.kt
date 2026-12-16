@@ -35,6 +35,11 @@ class MainActivity : ThemedActivity() {
     private var options: List<QOption>? = null
     private var subs: List<Sub> = emptyList()
     private lateinit var subsRow: LinearLayout
+    private lateinit var clipRow: LinearLayout       // "Download only a part": start and end times
+    private lateinit var clipOn: android.widget.CheckBox
+    private lateinit var clipFields: LinearLayout
+    private lateinit var clipStartIn: EditText
+    private lateinit var clipEndIn: EditText
     private var selected = "best"
     private var loadedLink: String? = null
     private var loading = false
@@ -123,6 +128,30 @@ class MainActivity : ThemedActivity() {
         qCard.add(qList, 8)
         subsRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         qCard.add(subsRow, 10)
+        clipRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        clipFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        clipOn = android.widget.CheckBox(this).apply {
+            text = getString(R.string.clip_only_part); textSize = 15f; setTextColor(col(R.color.text))
+            setOnCheckedChangeListener { _, on -> show(clipFields, on) }
+        }
+        fun clipInput(hintRes: Int) = EditText(this).apply {
+            hint = getString(hintRes); setHintTextColor(col(R.color.muted)); setTextColor(col(R.color.text))
+            inputType = InputType.TYPE_CLASS_TEXT; setSingleLine(); textSize = 16f
+            filters = arrayOf(android.text.InputFilter.LengthFilter(16))
+            setPadding(dp(12), 0, dp(12), 0)
+            background = shape(col(R.color.card), 12, 1, col(R.color.border))
+        }
+        clipStartIn = clipInput(R.string.clip_start_hint)
+        clipEndIn = clipInput(R.string.clip_end_hint)
+        val clipLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        clipLine.addView(clipStartIn, LinearLayout.LayoutParams(0, dp(44), 1f))
+        clipLine.addView(label(getString(R.string.clip_to), 14f, R.color.muted), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10); marginEnd = dp(10) })
+        clipLine.addView(clipEndIn, LinearLayout.LayoutParams(0, dp(44), 1f))
+        clipFields.addView(clipLine)
+        clipFields.add(label(getString(R.string.clip_hint), 13f, R.color.muted), 4)
+        clipRow.addView(clipOn)
+        clipRow.add(clipFields, 4)
+        qCard.add(clipRow, 10)
         box.add(qCard, 14)
         url.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
@@ -230,6 +259,28 @@ class MainActivity : ThemedActivity() {
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         State.cookiesSaved = false
         val opt = if (loadedLink == link) options?.firstOrNull { it.key == selected } else null
+        // "Download only a part": check the times before anything starts.
+        var clipStart: Double? = null
+        var clipEnd: Double? = null
+        if (opt != null && clipOn.isChecked) {
+            val problem = try {
+                clipStart = Quality.parseClock(clipStartIn.text.toString())
+                clipEnd = Quality.parseClock(clipEndIn.text.toString())
+                val dur = loaded?.duration ?: 0.0
+                val s = clipStart ?: 0.0
+                val e = clipEnd ?: dur
+                when {
+                    clipStart == null && clipEnd == null -> null
+                    dur > 0 && e > dur + 1 -> R.string.clip_after_end
+                    (clipEnd != null || dur > 0) && e - s < 1 -> R.string.clip_too_short
+                    dur <= 0 && clipEnd == null -> R.string.clip_need_end
+                    else -> null
+                }
+            } catch (_: IllegalArgumentException) { R.string.clip_bad_time }
+            if (problem != null) { Toast.makeText(this, getString(problem), Toast.LENGTH_LONG).show(); return }
+            if ((clipStart ?: 0.0) <= 0.0 && clipEnd == null) clipStart = null   // from the start to the end: the whole video
+        }
+        val clip = clipStart != null || clipEnd != null
         val sub = if (opt != null && !opt.audio && Quality.subsOn(this)) Quality.pickSub(this, subs) else null
         if (opt != null) Quality.remember(this, opt.key)
         // The picker's saved answer gets its own copy: the next link pasted overwrites it.
@@ -237,8 +288,12 @@ class MainActivity : ThemedActivity() {
         val info = if (opt == null) null else try {
             java.io.File(cacheDir, "info-$id.json").also { Quality.infoFile(this).copyTo(it, true) }
         } catch (_: Exception) { null }
-        startDl(Dl(id, link, opt?.format ?: Quality.BEST, opt?.audio == true, opt?.codec ?: "mp3", opt?.label.orEmpty(),
-            sub?.code, sub?.auto == true, info, if (opt != null) loaded?.title.orEmpty() else ""))
+        val dlLabel = if (opt != null && clip) getString(R.string.dl_label_clip, opt.label,
+            clipStartIn.text.toString().trim().ifEmpty { "0:00" }, clipEndIn.text.toString().trim().ifEmpty { getString(R.string.clip_end_hint) })
+            else opt?.label.orEmpty()
+        startDl(Dl(id, link, opt?.format ?: Quality.BEST, opt?.audio == true, opt?.codec ?: "mp3", dlLabel,
+            sub?.code, sub?.auto == true, info, if (opt != null) loaded?.title.orEmpty() else "",
+            clipStart, clipEnd, Quality.sponsorsOn(this)))
         Toast.makeText(this, when {
             opt != null -> getString(R.string.main_started)
             failed -> getString(R.string.main_started_failed_q)
@@ -288,6 +343,7 @@ class MainActivity : ThemedActivity() {
         if (link == loadedLink) return
         cancelLoad()
         options = null; subs = emptyList(); failed = false; loading = true; loaded = null
+        clipOn.isChecked = false; clipStartIn.setText(""); clipEndIn.setText("")
         if (!ready) { renderQuality(); return }   // starts again when the tools are ready
         loadedLink = link
         url.postDelayed(slowTimer, 40_000)
@@ -429,6 +485,7 @@ class MainActivity : ThemedActivity() {
             qList.add(row, if (qList.childCount == 0) 0 else 8)
         }
         renderSubs()
+        show(clipRow, options != null)
     }
 
     /** "Embed subtitles" switch and language button; only for video qualities of a video that has subtitles. */

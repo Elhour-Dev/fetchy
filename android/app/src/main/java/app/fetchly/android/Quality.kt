@@ -32,6 +32,20 @@ object Quality {
     fun setSubLang(ctx: Context, code: String) = prefs(ctx).edit().putString("sub_lang", code).apply()
     fun notifyDone(ctx: Context) = prefs(ctx).getBoolean("notify_done", true)
     fun setNotifyDone(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("notify_done", on).apply()
+    fun sponsorsOn(ctx: Context) = prefs(ctx).getBoolean("skip_sponsors", false)
+    fun setSponsorsOn(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("skip_sponsors", on).apply()
+
+    private val clockRe = Regex("^(?:(?:(\\d{1,2}):)?(\\d{1,4}):)?(\\d{1,6}(?:\\.\\d{1,3})?)$")
+    /** "1:20" -> 80 s, "1:02:03" -> 3723 s, "95" -> 95 s, "" -> null. Throws for a time it cannot read (like the desktop app). */
+    fun parseClock(text: String): Double? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        val m = clockRe.matchEntire(t) ?: throw IllegalArgumentException(t)
+        val (h, mi, s) = m.destructured
+        val sec = s.toDouble()
+        if ((mi.isNotEmpty() && sec >= 60) || (h.isNotEmpty() && mi.toInt() >= 60)) throw IllegalArgumentException(t)
+        return (h.toIntOrNull() ?: 0) * 3600.0 + (mi.toIntOrNull() ?: 0) * 60.0 + sec
+    }
 
     /** The language to embed: the saved choice, else the phone's language, else English, else the first one. */
     fun pickSub(ctx: Context, subs: List<Sub>): Sub? {
@@ -68,11 +82,14 @@ object Quality {
             addOption("--no-playlist")
             addOption("--socket-timeout", "60")   // Instagram can take 10-20 s to answer; the default 20 s fails on slow networks
             addOption("-J")
+            addOption("--cache-dir", Tools.ytCache(ctx).absolutePath)
             val c = Tools.cookiesFile(ctx)
             if (c.exists()) addOption("--cookies", c.absolutePath)
         }
         val out = YoutubeDL.getInstance().execute(req, pid) { _, _, _ -> }.out
-        val json = out.substring(out.indexOf('{'))
+        val start = out.indexOf('{')
+        if (start < 0) throw IllegalStateException("No video information was found at this link.")
+        val json = out.substring(start)
         val info = JSONObject(json)
         // Keep the answer so the download does not ask the site again (a second request is often refused, e.g. TikTok 403).
         if (info.optString("_type", "video") == "video") try { infoFile(ctx).writeText(json) } catch (_: Exception) {}

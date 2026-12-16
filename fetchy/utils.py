@@ -44,6 +44,28 @@ _INVALID_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _SPACE_RE = re.compile(r"\s+")
 
 
+_CLOCK_RE = re.compile(r"^(?:(\d{1,3}):)?(?:(\d{1,2}):)?(\d{1,5}(?:\.\d{1,3})?)$")
+
+
+def parse_clock(text: str | None) -> float | None:
+    """'1:20' / '1:02:03' / '95' / '95.5' -> seconds. Empty -> None. Raises ValueError for anything else."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    match = _CLOCK_RE.match(text)
+    if not match:
+        raise ValueError(text)
+    first, second, last = match.groups()
+    if second is None and first is not None:   # "m:ss"
+        minutes, hours = int(first), 0
+    else:
+        hours, minutes = int(first or 0), int(second or 0)
+    seconds = float(last)
+    if (first is not None and seconds >= 60) or (second is not None and minutes >= 60):
+        raise ValueError(text)
+    return hours * 3600 + minutes * 60 + seconds
+
+
 def sanitize_filename(
     value: str | None,
     *,

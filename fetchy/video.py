@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import copy
+import importlib
+import threading
+import urllib.request
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -59,6 +64,7 @@ def extract_video_info_sync(url: str) -> dict[str, Any]:
     options.update({"skip_download": True, "format": "bv*+ba/b"})
     with engine.yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
+        raw = ydl.sanitize_info(info) if isinstance(info, dict) else None
 
     if not isinstance(info, dict):
         raise FriendlyError("This link didn't return video information.", 422, "no_video")
@@ -85,6 +91,7 @@ def extract_video_info_sync(url: str) -> dict[str, Any]:
         "thumbnail_url": _pick_thumbnail(info),
         "formats": build_format_options(info, duration),
         "subtitles": build_subtitle_options(info),
+        "raw_info": raw,   # kept so the download does not ask the site again
     }
 
 
@@ -151,13 +158,76 @@ def _progress_hooks(job_id: str):
     return progress_hook, postprocessor_hook
 
 
-def _run_download(job_id: str, url: str, options: dict[str, Any], attempts: list[dict[str, Any]]) -> dict[str, Any]:
+_clip_ffmpeg: dict[int, Any] = {}   # download thread -> the ffmpeg yt-dlp started for its clip
+
+
+def _track_ffmpeg() -> None:
+    """Remember each ffmpeg that yt-dlp starts to download a part, so Cancel can stop it."""
+    external = importlib.import_module(engine.yt_dlp.__name__ + ".downloader.external")
+    if getattr(external.Popen, "fetchy_tracked", False):
+        return
+
+    class Tracked(external.Popen):
+        fetchy_tracked = True
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            _clip_ffmpeg[threading.get_ident()] = self
+
+    external.Popen = Tracked
+
+
+@contextlib.contextmanager
+def _stop_ffmpeg_on_cancel(job_id: str) -> Iterator[None]:
+    """A part is downloaded by ffmpeg, which sends no progress steps: watch for Cancel and stop it."""
+    try:
+        _track_ffmpeg()
+    except Exception:   # a newer yt-dlp changed this: the part still downloads, only Cancel waits for the end
+        logger.debug("Could not watch ffmpeg for Cancel", exc_info=True)
+    worker, done = threading.get_ident(), threading.Event()
+
+    def watch() -> None:
+        while not done.wait(1):
+            if _cancelled(job_id):
+                proc = _clip_ffmpeg.get(worker)
+                if proc is not None and proc.poll() is None:
+                    proc.kill()
+
+    threading.Thread(target=watch, daemon=True, name="clip-cancel").start()
+    try:
+        yield
+    finally:
+        done.set()
+        _clip_ffmpeg.pop(worker, None)
+
+
+def _fetch(ydl: Any, job_id: str, url: str, info: dict[str, Any] | None) -> Any:
+    """Download from the saved details when there are any (the site is not asked again); if that fails, ask normally."""
+    if info is not None:
+        try:
+            return ydl.process_ie_result(copy.deepcopy(info), download=True)
+        except Exception as exc:
+            cause = getattr(exc, "exc_info", None) or (None, None)
+            pp_error = engine.yt_dlp.utils.PostProcessingError
+            extra_failed = isinstance(exc, pp_error) or isinstance(cause[1], pp_error) or (
+                cause[1] is None and find_finished_file(job_id) is not None)   # like SponsorBlock: reported with no cause
+            if _cancelled(job_id) or extra_failed:
+                raise   # the video came down; an extra (cover art, subtitles, sponsor cut) failed, not the saved details
+            logger.info("Video job %s: saved details did not work, asking the site again", job_id)
+            cleanup_job_files(job_id)
+            job_store.set_progress(job_id, stage="starting", percent=0.0, speed=None, eta=None)
+    return ydl.extract_info(url, download=True)
+
+
+def _run_download(
+    job_id: str, url: str, options: dict[str, Any], attempts: list[dict[str, Any]], info: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Try each option set in turn; the last one is the plain fallback. Returns what yt-dlp knows about the video."""
     for number, extra in enumerate(attempts):
         try:
             with engine.yt_dlp.YoutubeDL({**options, **extra}) as ydl:
-                info = ydl.extract_info(url, download=True)
-            return info if isinstance(info, dict) else {}
+                result = _fetch(ydl, job_id, url, info)
+            return result if isinstance(result, dict) else {}
         except Exception:
             if number == len(attempts) - 1 or _cancelled(job_id):
                 raise
@@ -168,7 +238,10 @@ def _run_download(job_id: str, url: str, options: dict[str, Any], attempts: list
     return {}
 
 
-def download_video_sync(job_id: str, quality: str, subs: str | None = None, subs_auto: bool = False) -> None:
+def download_video_sync(
+    job_id: str, quality: str, subs: str | None = None, subs_auto: bool = False,
+    clip: tuple[float, float] | None = None, sponsors: bool = False,
+) -> None:
     job = job_store.get(job_id)
     if not job or not job.video:
         return
@@ -192,16 +265,27 @@ def download_video_sync(job_id: str, quality: str, subs: str | None = None, subs
         "windowsfilenames": True,
         "restrictfilenames": True,
     })
+    if clip:   # only this part of the video; ffmpeg copies it without re-encoding (cuts at the nearest keyframe)
+        options["download_ranges"] = engine.yt_dlp.utils.download_range_func(None, [clip])
+        # ffmpeg downloads the part itself and does not read the Windows proxy setting that Python uses.
+        system_proxy = urllib.request.getproxies()
+        proxy = system_proxy.get("https") or system_proxy.get("http")
+        if proxy and proxy.startswith(("http://", "https://")) and not options.get("proxy"):   # ffmpeg has no SOCKS
+            options["proxy"] = proxy
+        sponsors = False   # sponsor times are for the whole video, not a part
+        subs = None        # yt-dlp does not cut subtitles to the part, so they would be out of sync
     is_playlist = bool(job.video.get("is_playlist"))
     if is_playlist:
         options.update(playlist_zip.playlist_options(job_id))
         # Playlists: plain audio extraction (no per-file cover art), no subtitles.
         attempts = extra_attempts(quality, None, False)[-1:] if quality in AUDIO_KEYS else [{}]
     else:
-        attempts = extra_attempts(quality, subs, subs_auto)
+        attempts = extra_attempts(quality, subs, subs_auto, sponsors)
 
     try:
-        info = _run_download(job_id, job.url, options, attempts)
+        saved, job.raw_info = job.raw_info, None   # used once; frees the memory
+        with _stop_ffmpeg_on_cancel(job_id) if clip else contextlib.nullcontext():
+            info = _run_download(job_id, job.url, options, attempts, None if is_playlist else saved)
         if _cancelled(job_id):   # pressed during the final merge
             raise _Cancelled()
         if not job.video.get("title"):   # details were not read before the download: name the file now

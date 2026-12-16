@@ -166,8 +166,9 @@ def _has_mutagen() -> bool:
         return False
 
 
-def extra_attempts(quality: str, subs: str | None, subs_auto: bool) -> list[dict[str, Any]]:
-    """yt-dlp options for audio extraction (with cover art and tags) and for embedded subtitles.
+def extra_attempts(quality: str, subs: str | None, subs_auto: bool, sponsors: bool = False) -> list[dict[str, Any]]:
+    """yt-dlp options for audio extraction (with cover art and tags), embedded subtitles and
+    cutting out YouTube sponsor segments (SponsorBlock).
 
     The richest set comes first; the last one is the plain fallback, used when embedding fails."""
     def parsed(argv: list[str]) -> dict[str, Any]:
@@ -175,9 +176,10 @@ def extra_attempts(quality: str, subs: str | None, subs_auto: bool) -> list[dict
         keep = ("postprocessors", "writethumbnail", "writesubtitles", "writeautomaticsub", "subtitleslangs", "subtitlesformat")
         return {k: opts[k] for k in keep if k in opts}
 
+    sponsor_argv = ["--sponsorblock-remove", "sponsor"] if sponsors else []
     if quality in AUDIO_KEYS:
         codec = AUDIO_KEYS[quality]
-        argv = ["-x", "--audio-format", codec, "--embed-metadata"]
+        argv = ["-x", "--audio-format", codec, "--embed-metadata", *sponsor_argv]
         # Cover art: always for MP3; for M4A yt-dlp needs the optional "mutagen" package.
         if codec == "mp3" or _has_mutagen():
             argv += ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
@@ -186,5 +188,5 @@ def extra_attempts(quality: str, subs: str | None, subs_auto: bool) -> list[dict
         return [parsed(argv), {"postprocessors": [audio_postprocessor(codec)]}]
     if subs:
         argv = ["--embed-subs", "--sub-langs", subs, "--convert-subs", "srt"] + (["--write-auto-subs"] if subs_auto else [])
-        return [parsed(argv), {}]
-    return [{}]
+        return [parsed(argv + sponsor_argv), {}]
+    return [parsed(sponsor_argv), {}] if sponsors else [{}]

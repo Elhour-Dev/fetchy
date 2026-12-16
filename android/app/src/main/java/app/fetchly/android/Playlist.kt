@@ -91,6 +91,7 @@ object Pl {
                 val mix = try { Uri.parse(link).getQueryParameter("list")?.startsWith("RD") == true } catch (_: Exception) { false }
                 val req = YoutubeDLRequest(link).apply {
                     addOption("--flat-playlist"); addOption("--yes-playlist"); addOption("-J")
+                    addOption("--cache-dir", Tools.ytCache(app).absolutePath)
                     if (mix) addOption("--playlist-end", MIX_CAP.toString())
                     val c = Tools.cookiesFile(app)
                     if (c.exists()) addOption("--cookies", c.absolutePath)
