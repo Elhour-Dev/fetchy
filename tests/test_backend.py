@@ -299,7 +299,7 @@ def test_single_video_options_use_youtube_clients():
     from fetchy.ydl_options import single_video_options
 
     a, b = single_video_options(), single_video_options()
-    assert a["extractor_args"]["youtube"]["player_client"][0] == "android"
+    assert a["extractor_args"]["youtube"]["player_client"] == ["default", "web_embedded"]
     assert a["extractor_args"] is not b["extractor_args"]   # fresh dict each time
 
 

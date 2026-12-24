@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.Editable
-import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
@@ -18,7 +17,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.BaseAdapter
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -45,7 +43,7 @@ class PlaylistActivity : ThemedActivity() {
     private lateinit var qualityBtn: android.widget.Button
     private lateinit var start: android.widget.Button
     private lateinit var qStage: TextView
-    private lateinit var qBar: ProgressBar
+    private lateinit var qBar: BallBar
     private lateinit var qCounts: TextView
     private lateinit var qButtons: LinearLayout
 
@@ -89,7 +87,7 @@ class PlaylistActivity : ThemedActivity() {
         // Loading or error.
         spin = ProgressBar(this).apply {
             isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.accent))
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
         }
         root.add(spin, 28, dp(28), dp(28))
         note = label("", 15f)
@@ -99,14 +97,14 @@ class PlaylistActivity : ThemedActivity() {
 
         // Step 1: choose videos.
         pickTop = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val search = field(getString(R.string.pl_search_hint), InputType.TYPE_CLASS_TEXT)
+        val search = field(getString(R.string.pl_search_hint))
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) { filter = s.toString(); shown = pageSize; refilter(); render() }
         })
-        pickTop.add(search, 10, -1, dp(44))
-        val range = field(getString(R.string.pl_range_hint), InputType.TYPE_CLASS_TEXT)
+        pickTop.add(search, 12, -1, dp(44))
+        val range = field(getString(R.string.pl_range_hint))
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         line1.addView(range, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
         line1.addView(small(getString(R.string.pl_select_range)) {
@@ -125,12 +123,12 @@ class PlaylistActivity : ThemedActivity() {
         root.add(pickTop)
 
         // Step 2: overall progress and the end summary.
-        queueTop = card(pad = 14)
+        queueTop = card(pad = 16)
         qStage = label("", 15f, bold = true)
         qBar = progressBar()
         qCounts = label("", 13f, R.color.muted)
         qButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        queueTop.addView(qStage); queueTop.add(qBar, 10, -1, dp(8)); queueTop.add(qCounts, 8); queueTop.add(qButtons, 10)
+        queueTop.addView(qStage); queueTop.add(qBar, 12, -1, dp(16)); queueTop.add(qCounts, 8); queueTop.add(qButtons, 10)
         root.add(queueTop, 12)
 
         list = ListView(this).apply { divider = null; isVerticalScrollBarEnabled = true }
@@ -143,7 +141,7 @@ class PlaylistActivity : ThemedActivity() {
             if (mode == "queue") Pl.items.getOrNull(pos)?.let { itemMenu(it) }
             else rows.getOrNull(pos)?.let { if (!Pl.selected.remove(it.n)) Pl.selected.add(it.n); render() }
         }
-        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
 
         pickFoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         count = label("", 13f, R.color.muted)
@@ -165,15 +163,8 @@ class PlaylistActivity : ThemedActivity() {
     }
     override fun onPause() { Pl.listener = null; super.onPause() }
 
-    private fun field(hintText: String, type: Int) = EditText(this).apply {
-        hint = hintText; setHintTextColor(col(R.color.muted)); setTextColor(col(R.color.text))
-        inputType = type; setSingleLine(); textSize = 15f
-        setPadding(dp(12), 0, dp(12), 0)
-        background = shape(col(R.color.card), 12, 1, col(R.color.border))
-    }
-
     private fun small(text: String, onClick: () -> Unit) =
-        button(text, Kind.GHOST, 40, onClick).apply { textSize = 14f; setPadding(dp(12), 0, dp(12), 0) }
+        button(text, Kind.GHOST, 40, onClick).apply { textSize = 13f; setPadding(dp(8), 0, dp(8), 0) }
 
     private fun show(v: View, on: Boolean) { v.visibility = if (on) View.VISIBLE else View.GONE }
 
@@ -309,12 +300,12 @@ class PlaylistActivity : ThemedActivity() {
     private fun time(s: Int) = if (s <= 0) "" else if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 
     private class Row(val view: LinearLayout, val box: CheckBox, val num: TextView, val thumb: ImageView,
-                      val title: TextView, val sub: TextView, val bar: ProgressBar, val dur: TextView)
+                      val title: TextView, val sub: TextView, val bar: BallBar, val dur: TextView)
 
     private fun newRow(): Row {
         val view = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(7), 0, dp(7))
+            setPadding(0, dp(8), 0, dp(8))
         }
         val box = CheckBox(this).apply { isClickable = false; isFocusable = false }
         val num = label("", 12f, R.color.muted).apply { gravity = Gravity.END }
@@ -330,7 +321,7 @@ class PlaylistActivity : ThemedActivity() {
         val dur = label("", 12f, R.color.muted)
         view.addView(box, LinearLayout.LayoutParams(-2, -2))
         view.addView(num, LinearLayout.LayoutParams(dp(30), -2).apply { marginEnd = dp(8) })
-        view.addView(thumb, LinearLayout.LayoutParams(dp(64), dp(36)).apply { marginEnd = dp(10) })
+        view.addView(thumb, LinearLayout.LayoutParams(dp(64), dp(36)).apply { marginEnd = dp(12) })
         view.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         view.addView(dur, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         return Row(view, box, num, thumb, title, sub, bar, dur).also { view.tag = it }

@@ -34,11 +34,11 @@ function portFree(p) {
   });
 }
 
-function waitForServer(port, tries = 120) {
+function waitForServer(port, tries = 600) {
   return new Promise((ok, bad) => {
     const t = () => {
       http.get({ host: '127.0.0.1', port, path: '/', timeout: 1000 }, r => { r.resume(); ok(); })
-        .on('error', () => (--tries > 0 ? setTimeout(t, 500) : bad(new Error('Server did not start.'))));
+        .on('error', () => (--tries > 0 ? setTimeout(t, 100) : bad(new Error('Server did not start.'))));
     };
     t();
   });
@@ -55,7 +55,7 @@ function uniquePath(dir, name) {
 function openSplash() {
   splash = new BrowserWindow({
     width: 440, height: 480, resizable: false, maximizable: false, title: 'Fetchy', autoHideMenuBar: true, show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#080b14' : '#f8fafc',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141415' : '#fafafa',
     icon: path.join(__dirname, 'assets', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'splash-preload.js') },
   });
@@ -129,6 +129,8 @@ async function start() {
       FETCHLY_DATA_DIR: dataDir, FETCHLY_TOOLS_DIR: toolsDir,
       FETCHLY_SAVE_DIR: app.getPath('downloads'),   // playlists are saved here, in a folder per playlist
       PATH: ffmpegDir + path.delimiter + process.env.PATH,
+      // YouTube needs JavaScript to be solved: this app's own program runs it as plain Node.
+      FETCHLY_NODE: process.execPath, ELECTRON_RUN_AS_NODE: '1',
       PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1',
     },
   });

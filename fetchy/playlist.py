@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
 
-from . import config, engine
+from . import config, engine, sites
 from .config import AUDIO_KEYS, MIX_CAP, PLAYLIST_PARALLEL, logger
 from .errors import FriendlyError, friendly_ytdlp_error, strip_ansi
 from .formats import audio_postprocessor, format_selector
@@ -223,7 +223,7 @@ class PlaylistRun:
         try:
             check()
             with engine.yt_dlp.YoutubeDL(self._options(n, hook)) as ydl:
-                info = ydl.extract_info(entry["url"], download=True)
+                info = sites.extract(ydl, entry["url"], download=True)
             archive_add(entry["key"])
             if isinstance(info, dict) and info.get("extractor_key") and info.get("id"):
                 archive_add(f"{str(info['extractor_key']).lower()} {info['id']}")

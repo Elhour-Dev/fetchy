@@ -23,30 +23,26 @@ class SettingsActivity : ThemedActivity() {
         box.add(topBar(getString(R.string.common_settings)))
 
         val ap = card()
-        ap.addView(label(getString(R.string.set_appearance), 18f, bold = true))
+        ap.addView(label(getString(R.string.set_appearance), 16f, bold = true))
         val cur = Theme.mode(this)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("system" to getString(R.string.set_theme_system), "light" to getString(R.string.set_theme_light), "dark" to getString(R.string.set_theme_dark)).forEachIndexed { i, (m, n) ->
-            row.addView(button(n, if (m == cur) Kind.PRIMARY else Kind.GHOST, 44) {
-                Theme.set(this, m); recreate()
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (i > 0) marginStart = dp(8) })
+        val modes = listOf("system" to R.string.set_theme_system, "light" to R.string.set_theme_light, "dark" to R.string.set_theme_dark)
+        val row = segmented(modes.map { getString(it.second) }, modes.indexOfFirst { it.first == cur }) { i ->
+            if (modes[i].first != cur) { Theme.set(this, modes[i].first); recreate() }
         }
         ap.add(row, 12)
         box.add(ap, 16)
 
         val nt = card()
-        nt.addView(label(getString(R.string.set_notifications), 18f, bold = true))
-        nt.add(android.widget.CheckBox(this).apply {
-            text = getString(R.string.set_notify_done); textSize = 15f; setTextColor(col(R.color.text))
+        nt.addView(label(getString(R.string.set_notifications), 16f, bold = true))
+        nt.add(check(R.string.set_notify_done).apply {
             isChecked = Quality.notifyDone(this@SettingsActivity)
             setOnCheckedChangeListener { _, on -> Quality.setNotifyDone(this@SettingsActivity, on) }
         }, 6)
         box.add(nt, 16)
 
         val yt = card()
-        yt.addView(label(getString(R.string.set_downloads), 18f, bold = true))
-        yt.add(android.widget.CheckBox(this).apply {
-            text = getString(R.string.set_skip_sponsors); textSize = 15f; setTextColor(col(R.color.text))
+        yt.addView(label(getString(R.string.set_downloads), 16f, bold = true))
+        yt.add(check(R.string.set_skip_sponsors).apply {
             isChecked = Quality.sponsorsOn(this@SettingsActivity)
             setOnCheckedChangeListener { _, on -> Quality.setSponsorsOn(this@SettingsActivity, on) }
         }, 6)
@@ -54,12 +50,12 @@ class SettingsActivity : ThemedActivity() {
         box.add(yt, 16)
 
         val ck = card()
-        ck.addView(label(getString(R.string.set_cookies), 18f, bold = true))
+        ck.addView(label(getString(R.string.set_cookies), 16f, bold = true))
         cookieInfo = label("", 14f, R.color.muted)
         ck.add(cookieInfo, 4)
         ck.add(label(getString(R.string.set_cookies_only_needed) + " " + getString(Help.COOKIE_NOTE), 14f, R.color.muted), 6)
-        ck.add(button(getString(R.string.set_youtube_login), Kind.YOUTUBE) { login(Cookies.YOUTUBE_LOGIN) }, 14)
-        ck.add(button(getString(R.string.set_instagram_login), Kind.INSTAGRAM) { login(Cookies.INSTAGRAM_LOGIN) }, 8)
+        ck.add(button(getString(R.string.set_youtube_login), Kind.TONAL) { login(Cookies.YOUTUBE_LOGIN) }, 14)
+        ck.add(button(getString(R.string.set_instagram_login), Kind.TONAL) { login(Cookies.INSTAGRAM_LOGIN) }, 8)
         ck.add(button(getString(R.string.common_import_cookies), Kind.TONAL) {
             @Suppress("DEPRECATION") startActivityForResult(Cookies.pickIntent(), 20)
         }, 8)
@@ -68,7 +64,7 @@ class SettingsActivity : ThemedActivity() {
         box.add(ck, 16)
 
         val tl = card()
-        tl.addView(label(getString(R.string.set_tools), 18f, bold = true))
+        tl.addView(label(getString(R.string.set_tools), 16f, bold = true))
         version = label(getString(R.string.set_ytdlp_starting), 14f, R.color.muted)
         tl.add(version, 4)
         update = button(getString(R.string.common_update_tools), Kind.TONAL) { updateTools() } as android.widget.Button

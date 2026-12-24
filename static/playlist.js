@@ -12,12 +12,6 @@
   const OPEN = ['queued', 'starting', 'downloading', 'processing', 'paused'];
   const LABEL = { queued: 'Waiting', starting: 'Starting…', processing: 'Finishing up…', paused: 'Paused', done: 'Done', cancelled: 'Cancelled' };
 
-  const MUTED = 'text-[11.5px] text-slate-400 dark:text-slate-500';
-  const BOX = 'rounded-2xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.035]';
-  const SMALL_BTN = 'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:border-white/20 dark:hover:text-white';
-  const MAIN_BTN = 'flex h-12 w-full items-center justify-center rounded-xl bg-indigo-600 px-4 text-[14px] font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-[#0d1220]';
-  const INPUT = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100';
-
   const st = { seq: 0, id: null, title: '', uploader: '', capped: false, cap: 0, entries: [], selected: new Set(), filter: '', shown: PAGE, rows: new Map(), timer: null, status: null, ui: {} };
 
   function h(tag, cls, text) {
@@ -28,7 +22,7 @@
   }
 
   function button(label, onClick, cls) {
-    const el = h('button', cls || SMALL_BTN, label);
+    const el = h('button', cls || 'btn small', label);
     el.type = 'button';
     el.addEventListener('click', onClick);
     return el;
@@ -51,11 +45,10 @@
     F.setVideoPhase('playlist');
     if (!hasVideo) { load(url); return true; }
 
-    const box = h('div', BOX + ' p-5 text-center');
-    box.append(h('p', 'text-[14px] font-semibold text-slate-800 dark:text-slate-100', 'This link has a video and a playlist.'),
-      h('p', 'mt-1 ' + MUTED, 'What do you want to download?'));
-    const row = h('div', 'mt-4 flex flex-wrap justify-center gap-2');
-    row.append(button('This video only', singleVideo), button('Whole playlist', () => load(url)));
+    const box = h('div', 'panel card');
+    box.append(h('h2', '', 'This link has a video and a playlist'), h('p', 'hint', 'What do you want to download?'));
+    const row = h('div', 'row-btns');
+    row.append(button('This video only', singleVideo, 'btn'), button('Whole playlist', () => load(url), 'btn'));
     box.append(row);
     panel.replaceChildren(box);
     return true;
@@ -63,9 +56,9 @@
 
   async function load(url) {
     const seq = ++st.seq;
-    const wait = h('div', BOX + ' px-5 py-12 text-center');
-    wait.append(h('p', 'soft-pulse text-[14px] font-semibold text-slate-700 dark:text-slate-200', 'Fetching playlist…'),
-      h('p', 'mt-1 ' + MUTED, 'Big playlists can take a few seconds.'));
+    const wait = h('div', 'wait');
+    wait.innerHTML = '<div class="fetching" aria-hidden="true"><span><i class="ball"></i></span></div>';
+    wait.append(h('p', '', 'Fetching playlist…'), h('p', 'hint', 'Big playlists can take a few seconds'));
     panel.replaceChildren(wait);
     try {
       const r = await F.api('/api/playlist/info', { method: 'POST', body: { url }, timeout: 250000 });
@@ -76,12 +69,11 @@
     } catch (error) {
       if (seq !== st.seq) return;
       const message = error.message || 'Could not load this playlist.';
-      const box = h('div', 'rounded-2xl border border-rose-200 bg-rose-50/80 p-4 dark:border-rose-400/20 dark:bg-rose-400/10');
-      box.append(h('p', 'text-[13.5px] font-semibold text-rose-900 dark:text-rose-100', "Couldn't load that playlist"),
-        h('p', 'mt-1 text-[12.5px] leading-5 text-rose-700 dark:text-rose-200/80', message));
-      const again = button('Try again', () => load(url));
-      again.classList.add('mt-3');
-      box.append(again);
+      const box = h('div', 'problem');
+      box.append(h('h2', '', "Couldn't load that playlist"), h('p', '', message));
+      const row = h('div', 'row-btns');
+      row.append(button('Try again', () => load(url), 'btn'));
+      box.append(row);
       panel.replaceChildren(box);
       F.toast(message, 'error', 5200);
     }
@@ -91,18 +83,20 @@
   // Shared row parts
   // ---------------------------------------------------------------------
   function header() {
-    const box = h('div', 'mb-3');
-    box.append(h('h2', 'line-clamp-2 text-[15px] font-semibold leading-5 text-slate-900 dark:text-white', st.title));
+    const box = h('div', 'panel-head');
+    const title = h('h2', '', st.title);
+    title.dir = 'auto';
+    box.append(title);
     const cap = st.capped ? ` · Mix playlists never end, so only the first ${st.cap} are listed` : '';
-    box.append(h('p', 'mt-1 ' + MUTED, `${st.uploader ? st.uploader + ' · ' : ''}${st.entries.length} videos${cap}`));
+    box.append(h('p', 'hint', `${st.uploader ? st.uploader + ' · ' : ''}${st.entries.length} videos${cap}`));
     return box;
   }
 
   function rowParts(e) {
-    const num = h('span', 'w-8 shrink-0 text-right text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500', String(e.n));
-    const thumb = h('span', 'relative h-9 w-16 shrink-0 overflow-hidden rounded-md bg-slate-200 dark:bg-white/[0.06]');
+    const num = h('span', 'pl-num meta num', String(e.n));
+    const thumb = h('span', 'pl-thumb');
     if (e.thumb) {
-      const img = h('img', 'h-full w-full object-cover');
+      const img = h('img');
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       img.alt = '';
@@ -110,17 +104,24 @@
       img.src = e.thumb;
       thumb.append(img);
     }
-    const text = h('span', 'min-w-0 flex-1');
-    const title = h('span', 'block truncate text-[13px] font-medium text-slate-800 dark:text-slate-100', e.title);
+    const text = h('span', 'pl-text');
+    const title = h('span', '', e.title);
+    title.dir = 'auto';
     title.title = e.title;
-    const sub = h('span', 'block truncate ' + MUTED);
+    const sub = h('span', 'meta');
     text.append(title, sub);
-    const dur = h('span', 'shrink-0 text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500', F.formatDuration(e.duration));
+    const dur = h('span', 'meta num', F.formatDuration(e.duration));
     return { num, thumb, text, sub, dur };
   }
 
+  function show(...parts) {
+    const box = h('div', 'panel');
+    box.append(...parts);
+    panel.replaceChildren(box);
+  }
+
   function listBox() {
-    return h('div', 'max-h-[26rem] divide-y divide-slate-200/70 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 dark:divide-white/[0.06] dark:border-white/10 dark:bg-white/[0.035]');
+    return h('div', 'pl-list');
   }
 
   // ---------------------------------------------------------------------
@@ -145,13 +146,13 @@
 
   function renderSelect() {
     const ui = st.ui = {};
-    const tools = h('div', 'mb-2 flex flex-wrap items-center gap-2');
-    const search = h('input', INPUT + ' min-w-0 flex-1');
+    const tools = h('div', 'pl-tools');
+    const search = h('input', 'input grow');
     search.type = 'search';
     search.placeholder = 'Search titles';
     search.value = st.filter;
     search.addEventListener('input', () => { st.filter = search.value; st.shown = PAGE; drawList(); });
-    const range = h('input', INPUT + ' w-24');
+    const range = h('input', 'input short');
     range.placeholder = 'e.g. 5-20';
     range.setAttribute('aria-label', 'Range of video numbers');
     const applyRange = () => {
@@ -169,13 +170,13 @@
 
     ui.list = listBox();
     ui.more = button('Load more', () => { st.shown += PAGE; drawList(); });
-    ui.more.classList.add('mt-2', 'w-full');
 
-    const qRow = h('div', 'mt-4 flex items-center justify-between gap-3');
-    qRow.append(h('label', 'text-[12px] font-semibold text-slate-700 dark:text-slate-300', 'Quality for all videos'));
-    ui.count = h('span', 'text-right text-[11.5px] font-medium tabular-nums text-slate-500 dark:text-slate-400');
+    const qRow = h('div', 'group-head');
+    qRow.append(h('span', '', 'Quality for all videos'));
+    ui.count = h('span', 'num');
     qRow.append(ui.count);
-    ui.quality = h('select', 'mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-medium text-slate-800 outline-none transition hover:border-slate-300 focus:border-indigo-500 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100');
+    ui.quality = h('select');
+    ui.quality.setAttribute('aria-label', 'Quality for all videos');
     QUALITIES.forEach(([value, label]) => { const o = h('option', '', label); o.value = value; ui.quality.append(o); });
     ui.quality.value = quality();
     if (!ui.quality.value) ui.quality.value = 'best';
@@ -183,9 +184,14 @@
       try { localStorage.setItem('fetchly-playlist-quality', ui.quality.value); } catch (_) {}
       drawCount();
     });
-    ui.start = button('Download', start, MAIN_BTN + ' mt-4');
+    ui.start = button('Download', start, 'btn primary big');
 
-    panel.replaceChildren(header(), tools, ui.list, ui.more, qRow, ui.quality, ui.start);
+    const select = h('div', 'select');
+    select.append(ui.quality);
+    select.insertAdjacentHTML('beforeend', F.icon('chevron'));
+    const group = h('div', 'group');
+    group.append(qRow, select);
+    show(header(), tools, ui.list, ui.more, group, ui.start);
     drawList();
   }
 
@@ -193,18 +199,18 @@
     const ui = st.ui;
     const all = matches();
     const rows = all.slice(0, st.shown).map((e) => {
-      const row = h('label', 'flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-100/80 dark:hover:bg-white/[0.04]');
-      const box = h('input', 'h-4 w-4 shrink-0 accent-indigo-600');
+      const row = h('label', 'pl-row');
+      const box = h('input');
       box.type = 'checkbox';
       box.checked = st.selected.has(e.n);
       box.addEventListener('change', () => { if (box.checked) st.selected.add(e.n); else st.selected.delete(e.n); drawCount(); });
       const p = rowParts(e);
       const note = e.unavailable || (e.have ? 'Already downloaded' : '');
-      if (note) { p.sub.textContent = `${note} · will be skipped`; row.classList.add('opacity-60'); } else p.sub.remove();
+      if (note) { p.sub.textContent = `${note} · will be skipped`; row.classList.add('dim'); } else p.sub.remove();
       row.append(box, p.num, p.thumb, p.text, p.dur);
       return row;
     });
-    if (!rows.length) rows.push(h('p', 'px-4 py-8 text-center ' + MUTED, 'No videos match your search.'));
+    if (!rows.length) rows.push(h('p', 'pl-none hint', 'No videos match your search'));
     ui.list.replaceChildren(...rows);
     const left = all.length - Math.min(all.length, st.shown);
     ui.more.hidden = left <= 0;
@@ -245,35 +251,33 @@
 
   function renderQueue(status) {
     const ui = st.ui = {};
-    const top = h('div', BOX + ' mb-3 p-4');
-    const line = h('div', 'flex items-center justify-between gap-3');
-    ui.stage = h('span', 'text-[12.5px] font-semibold text-slate-700 dark:text-slate-200');
-    ui.percent = h('span', 'text-[12.5px] font-semibold tabular-nums text-indigo-600 dark:text-indigo-400');
+    const top = h('div', 'panel-head');
+    const line = h('p', 'dl-line');
+    ui.stage = h('span');
+    ui.percent = h('span', 'num');
     line.append(ui.stage, ui.percent);
-    const track = h('div', 'mt-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10');
-    ui.bar = h('div', 'h-full rounded-full bg-indigo-500 transition-[width] duration-300 ease-out dark:bg-indigo-400');
-    track.append(ui.bar);
-    ui.counts = h('p', 'mt-2 ' + MUTED);
-    ui.buttons = h('div', 'mt-3 flex flex-wrap gap-2');
-    top.append(line, track, ui.counts, ui.buttons);
+    ui.track = h('div', 'track');
+    ui.track.innerHTML = '<span class="track-fill"></span><span class="track-run"><i class="ball"></i></span>';
+    ui.counts = h('p', 'hint');
+    ui.buttons = h('div', 'row-btns');
+    top.append(ui.track, line, ui.counts, ui.buttons);
 
     ui.list = listBox();
     st.rows = new Map();
     const byNumber = new Map(st.entries.map((e) => [e.n, e]));
     status.items.forEach((item) => {
       const e = byNumber.get(item.n);
-      const row = h('div', 'flex items-center gap-3 px-3 py-2');
+      const row = h('div', 'pl-row');
       const p = rowParts(e);
-      const track2 = h('span', 'mt-1 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10');
-      const bar = h('span', 'block h-full rounded-full bg-indigo-500 dark:bg-indigo-400');
-      track2.append(bar);
-      p.text.append(track2);
-      const actions = h('span', 'flex shrink-0 gap-1');
+      const track = h('span', 'track thin');
+      track.append(h('span', 'track-fill'));
+      p.text.append(track);
+      const actions = h('span', 'pl-acts');
       row.append(p.num, p.thumb, p.text, actions);
       ui.list.append(row);
-      st.rows.set(item.n, { sub: p.sub, track: track2, bar, actions, state: null });
+      st.rows.set(item.n, { sub: p.sub, track, actions, state: null });
     });
-    panel.replaceChildren(header(), top, ui.list);
+    show(header(), top, ui.list);
     applyStatus(status);
   }
 
@@ -307,13 +311,11 @@
       if (item.state === 'skipped') text = `Skipped: ${item.error || 'not available'}`;
       row.sub.textContent = text;
       row.sub.title = text;
-      row.bar.style.width = `${item.percent || 0}%`;
+      row.track.style.setProperty('--p', (item.percent || 0) / 100);
       if (row.state === item.state) return;
       row.state = item.state;
       row.track.hidden = !['starting', 'downloading', 'processing', 'paused'].includes(item.state);
-      row.sub.className = 'block truncate text-[11.5px] ' + ({
-        done: 'text-emerald-600 dark:text-emerald-400', failed: 'text-rose-600 dark:text-rose-400', skipped: 'text-amber-600 dark:text-amber-400',
-      }[item.state] || 'text-slate-400 dark:text-slate-500');
+      row.sub.className = `meta ${{ done: 'good', failed: 'bad', skipped: 'warn' }[item.state] || ''}`;
       const buttons = [];
       if (['queued', 'starting', 'downloading'].includes(item.state)) buttons.push(button('Pause', act('pause', item.n)));
       if (item.state === 'paused') buttons.push(button('Resume', act('resume', item.n)));
@@ -325,7 +327,7 @@
     const total = status.items.length;
     const percent = total ? Math.floor((parts / total) * 100) : 100;
     const finished = open === 0;
-    ui.bar.style.width = `${percent}%`;
+    ui.track.style.setProperty('--p', percent / 100);
     ui.percent.textContent = `${percent}%`;
     ui.stage.textContent = finished ? 'Finished' : status.running ? `Downloading · ${total - open} of ${total} finished` : 'Paused';
     const bits = [`${count.done} done`, `${count.failed} failed`, `${count.skipped} skipped`];

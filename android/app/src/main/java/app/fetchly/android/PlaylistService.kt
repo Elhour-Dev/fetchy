@@ -16,7 +16,6 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.random.Random
@@ -114,17 +113,14 @@ class PlaylistService : Service() {
         try {
             if (item.stop != null) throw IllegalStateException("stopped")
             Tools.init(this)
-            val req = YoutubeDLRequest(e.url).apply {
+            val req = Tools.request(this, e.url).apply {
                 addOption("--no-playlist")
                 addOption("-f", Pl.format)
                 if (Pl.audio) { addOption("-x"); addOption("--audio-format", "mp3"); addOption("--audio-quality", "192K") }
                 else addOption("--merge-output-format", "mp4")
                 addOption("--no-mtime")
                 addOption("-N", "4")   // pieces of HLS/DASH videos 4 at a time
-                addOption("--cache-dir", Tools.ytCache(this@PlaylistService).absolutePath)
                 addOption("-o", dir.absolutePath + "/" + stem.replace("%", "%%") + ".%(ext)s")
-                val c = Tools.cookiesFile(this@PlaylistService)
-                if (c.exists()) addOption("--cookies", c.absolutePath)
             }
             YoutubeDL.getInstance().execute(req, pid) { p, _, line ->
                 if (item.stop != null) kill(item)

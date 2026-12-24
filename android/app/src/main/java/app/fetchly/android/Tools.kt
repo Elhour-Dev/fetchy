@@ -37,6 +37,8 @@ class Dl(
     val name: String = "",            // video title, when known
     val clipStart: Double? = null, val clipEnd: Double? = null,   // only this part of the video, in seconds
     val sponsors: Boolean = false,    // cut out YouTube sponsor segments (SponsorBlock)
+    val fitMb: Int = 0,               // make the video smaller than this many MB (0 = leave it)
+    val seconds: Double = 0.0,        // length of the video, when known
 ) {
     enum class Phase { QUEUED, RUNNING, DONE, ERROR }
 
@@ -45,6 +47,7 @@ class Dl(
     @Volatile var failedStage: State.Stage? = null
     @Volatile var percent = 0
     @Volatile var text = ""
+    @Volatile var fitting = false       // being made smaller: [percent] counts that work
     @Volatile var item = ""              // "Video 2 of 10 · " while a playlist downloads
     @Volatile var errorShort = ""
     @Volatile var errorDetails = ""
@@ -56,7 +59,7 @@ class Dl(
     val active get() = phase == Phase.QUEUED || phase == Phase.RUNNING
 
     /** A copy to try again (asks the site again, so an old saved answer is not reused). */
-    fun again() = Dl(State.nextId(), url, format, audio, codec, label, subs, subsAuto, null, name, clipStart, clipEnd, sponsors)
+    fun again() = Dl(State.nextId(), url, format, audio, codec, label, subs, subsAuto, null, name, clipStart, clipEnd, sponsors, fitMb, seconds)
 
     companion object {
         /** A problem that is not a download (no link shared, tools did not start): shown as an error card. */
@@ -73,9 +76,38 @@ object Tools {
     fun init(ctx: Context) {
         if (ready) return
         val app = ctx.applicationContext
+        dropOldYtdlp(app)
         YoutubeDL.getInstance().init(app)
         FFmpeg.getInstance().init(app)
         ready = true
+    }
+
+    private const val BUNDLED_YTDLP = "2026.12.06"   // the version in res/raw/ytdlp
+
+    /** After an app update: a yt-dlp on the phone that is older than the one in the app makes room for it. */
+    private fun dropOldYtdlp(app: Context) {
+        if (prefs(app).getString("bundled_ytdlp", "") == BUNDLED_YTDLP) return
+        val have = YoutubeDL.version(app) ?: ""   // empty: never updated, so it is the one an older app brought
+        if (have < BUNDLED_YTDLP) {
+            java.io.File(app.noBackupFilesDir, "youtubedl-android/yt-dlp").deleteRecursively()
+            app.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().remove("dlpVersion").remove("dlpVersionName").apply()
+        }
+        prefs(app).edit().putString("bundled_ytdlp", BUNDLED_YTDLP).apply()
+    }
+
+    /** A yt-dlp request for this link, with the options every request needs. [info]: details saved earlier, used instead of the link. */
+    fun request(ctx: Context, link: String, info: java.io.File? = null): YoutubeDLRequest {
+        val player = if (info == null && !Cookies.savedHasSession(ctx, "vimeo.com")) Links.vimeoPlayer(link) else null
+        val req = if (info != null) YoutubeDLRequest(emptyList()).addOption("--load-info-json", info.absolutePath)
+            else YoutubeDLRequest(player ?: link)
+        if (player != null) req.addOption("--add-header", "Referer:https://vimeo.com/")
+        // yt-dlp's own choice plus the embedded player, which often still answers when YouTube asks the others to log in.
+        req.addOption("--extractor-args", "youtube:player_client=default,web_embedded")
+        req.addOption("--socket-timeout", "60")   // Instagram can take 10-20 s to answer; the default 20 s fails on slow networks
+        req.addOption("--cache-dir", ytCache(ctx).absolutePath)
+        val c = cookiesFile(ctx)
+        if (c.exists()) req.addOption("--cookies", c.absolutePath)
+        return req
     }
 
     fun version(ctx: Context): String {
@@ -157,6 +189,21 @@ object Tools {
  */
 /** Sites Fetchy cannot download from: the app says so at once (same text as the Windows app). */
 object Links {
+    const val MAX = 30   // links taken from one paste
+
+    /** Every link in a text, each one once, without the punctuation around it. */
+    fun all(text: String): List<String> =
+        Regex("https?://[^\\s<>\"]+").findAll(text.replace(Regex("[,;]+(?=https?://)"), " ")).map { it.value.trimEnd('.', ',', ';', ')', ']', '}', '\'', '!') }
+            .distinct().toList()
+
+    /** Vimeo asks yt-dlp to log in, but its public player does not: the player's address for a vimeo.com video link. */
+    fun vimeoPlayer(link: String): String? =
+        Regex("^https?://(?:www\\.)?vimeo\\.com/(?:channels/[\\w-]+/|groups/[\\w-]+/videos/)?(\\d{6,})(?:/([0-9a-f]{6,}))?/?(?:[?#].*)?$").find(link.trim())?.let {
+            val id = it.groupValues[1]
+            val hash = it.groupValues[2].ifEmpty { Regex("[?&]h=([0-9a-f]+)").find(link)?.groupValues?.get(1) ?: "" }
+            "https://player.vimeo.com/video/$id" + if (hash.isEmpty()) "" else "?h=$hash"
+        }
+
     fun unsupported(ctx: Context, link: String): String? {
         val uri = try { android.net.Uri.parse(link.trim()) } catch (_: Exception) { return null }
         val host = (uri.host ?: "").lowercase().trimEnd('.')

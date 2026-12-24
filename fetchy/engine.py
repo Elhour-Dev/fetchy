@@ -44,7 +44,7 @@ def reload_tools() -> None:
     """Load the freshly installed yt-dlp without a restart."""
     global yt_dlp
     for name in list(sys.modules):
-        if name.split(".")[0] == "yt_dlp":
+        if name.split(".")[0] in ("yt_dlp", "yt_dlp_ejs"):
             del sys.modules[name]
     importlib.invalidate_caches()
     yt_dlp = importlib.import_module("yt_dlp")

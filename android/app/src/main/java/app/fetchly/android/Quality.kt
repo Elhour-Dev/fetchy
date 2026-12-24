@@ -2,7 +2,6 @@ package app.fetchly.android
 
 import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -14,7 +13,7 @@ class Sub(val code: String, val name: String, val auto: Boolean)
 
 /** What the site offers for one video, plus what to show above the choices. [duration] in seconds (0 = unknown). */
 class Loaded(val options: List<QOption>, val subs: List<Sub>, val title: String = "", val duration: Double = 0.0,
-             val thumbnail: String = "", val uploader: String = "")
+             val thumbnail: String = "", val uploader: String = "", val json: String = "")
 
 /** Loads what a video offers and turns it into the same choices as the desktop app. */
 object Quality {
@@ -74,27 +73,23 @@ object Quality {
     private fun JSONObject.num(k: String) = if (isNull(k)) 0.0 else optDouble(k, 0.0)
     private fun JSONObject.hasCodec(codec: String) = str(codec).let { it.isNotEmpty() && it != "none" }
 
-    /** Ask yt-dlp for the formats. Throws when it cannot. Call on a background thread; [pid] lets the caller cancel it. */
-    fun fetch(ctx: Context, link: String, pid: String): Loaded {
+    /** Ask yt-dlp for the formats. Throws when it cannot. Call on a background thread; [pid] lets the caller cancel it, [stopped] says that it did. */
+    fun fetch(ctx: Context, link: String, pid: String, stopped: () -> Boolean): Loaded {
         Tools.init(ctx)
-        infoFile(ctx).delete()
-        val req = YoutubeDLRequest(link).apply {
-            addOption("--no-playlist")
-            addOption("--socket-timeout", "60")   // Instagram can take 10-20 s to answer; the default 20 s fails on slow networks
-            addOption("-J")
-            addOption("--cache-dir", Tools.ytCache(ctx).absolutePath)
-            val c = Tools.cookiesFile(ctx)
-            if (c.exists()) addOption("--cookies", c.absolutePath)
+        val req = Tools.request(ctx, link).addOption("--no-playlist").addOption("-J")
+        val out = try { YoutubeDL.getInstance().execute(req, pid) { _, _, _ -> }.out } catch (e: Exception) {
+            if (e is YoutubeDL.CanceledException) throw e
+            val other = java.io.File.createTempFile("second", ".json", ctx.cacheDir)
+            try { if (SecondWay.find(ctx, link, other, stopped)) other.readText() else throw e } finally { other.delete() }
         }
-        val out = YoutubeDL.getInstance().execute(req, pid) { _, _, _ -> }.out
         val start = out.indexOf('{')
         if (start < 0) throw IllegalStateException("No video information was found at this link.")
         val json = out.substring(start)
         val info = JSONObject(json)
         // Keep the answer so the download does not ask the site again (a second request is often refused, e.g. TikTok 403).
-        if (info.optString("_type", "video") == "video") try { infoFile(ctx).writeText(json) } catch (_: Exception) {}
+        val keep = if (info.optString("_type", "video") == "video") json else ""
         return Loaded(options(ctx, info), subtitles(ctx, info), info.str("title"), info.num("duration"), info.str("thumbnail"),
-            info.str("uploader").ifEmpty { info.str("channel") })
+            info.str("uploader").ifEmpty { info.str("channel") }, keep)
     }
 
     private val subCode = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
@@ -126,9 +121,6 @@ object Quality {
     fun playlistOptions(ctx: Context) = listOf(QOption("best", ctx.getString(R.string.q_best), "", null, BEST, false)) +
         tiers.map { QOption(it.toString(), "${it}p", "", null, best(it), false) } +
         QOption("audio", ctx.getString(R.string.q_audio_mp3), "", null, AUDIO_FORMAT, true)
-
-    /** The saved answer of the last [fetch] (may not exist). */
-    fun infoFile(ctx: Context) = java.io.File(ctx.cacheDir, "info.json")
 
     private fun options(ctx: Context, info: JSONObject): List<QOption> {
         val duration = info.num("duration")

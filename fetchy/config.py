@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 APP_NAME = "Fetchy"
-APP_VERSION = "1.5.0"   # keep equal to desktop/package.json and the git tag
+APP_VERSION = "1.6.0"   # keep equal to desktop/package.json and the git tag
 BASE_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
@@ -18,6 +18,8 @@ DATA_DIR = Path(os.getenv("FETCHLY_DATA_DIR") or BASE_DIR)
 DOWNLOADS_DIR = DATA_DIR / "downloads"
 TOOLS_DIR = Path(os.environ["FETCHLY_TOOLS_DIR"]) if os.getenv("FETCHLY_TOOLS_DIR") else None
 SAVE_DIR = Path(os.environ["FETCHLY_SAVE_DIR"]) if os.getenv("FETCHLY_SAVE_DIR") else None
+YTDLP_CACHE_DIR = DATA_DIR / "yt-dlp-cache"
+NODE_EXE = os.getenv("FETCHLY_NODE", "").strip()   # desktop app: the program that runs JavaScript for yt-dlp
 ARCHIVE_FILE = DATA_DIR / "downloaded.txt"   # one "site id" line per finished playlist video
 
 # Optional Netscape-format cookie jar used to authenticate yt-dlp requests.

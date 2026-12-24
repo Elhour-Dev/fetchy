@@ -6,38 +6,42 @@
   <title>Fetchy</title>
   <!-- Start screen: checks for a new version, then hands over to the app. Works offline (no outside files). -->
   <style>
-    :root { --bg: #f8fafc; --card: #fff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b; --accent: #4f46e5; --onAccent: #fff; --track: #e2e8f0; color-scheme: light; }
+    :root { --bg: #fafafa; --card: #fff; --border: rgba(23,23,23,.14); --text: #171717; --muted: #525252; --accent: #cde23c; --onAccent: #1c2203; --ring: #4b6b12; --track: #e4e4e7; color-scheme: light; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #080b14; --card: #0d1220; --border: rgba(255,255,255,.1); --text: #f1f5f9; --muted: #94a3b8; --accent: #818cf8; --onAccent: #0b101c; --track: rgba(255,255,255,.1); color-scheme: dark; }
+      :root { --bg: #141415; --card: #19191b; --border: rgba(237,237,237,.14); --text: #ededed; --muted: #a9a9ae; --ring: #cde23c; --track: #2c2c2f; color-scheme: dark; }
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
     body { background: var(--bg); color: var(--text); font: 14.5px/1.5 "Segoe UI", system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 24px; user-select: none; }
     main { width: 100%; max-width: 380px; text-align: center; }
     .logo { width: 56px; height: 56px; margin: 0 auto; display: flex; }
-    h1 { margin: 14px 0 0; font-size: 22px; font-weight: 700; }
-    #status { margin: 6px 0 0; color: var(--muted); }
-    .spin { width: 22px; height: 22px; margin: 18px auto 0; border: 3px solid var(--track); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .bar { height: 8px; margin-top: 18px; border-radius: 99px; background: var(--track); overflow: hidden; }
-    .bar div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-    #notes { margin-top: 14px; max-height: 150px; overflow-y: auto; text-align: left; white-space: pre-wrap; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--muted); user-select: text; }
+    h1 { margin: 16px 0 0; font-size: 20px; font-weight: 600; }
+    #status { margin: 4px 0 0; color: var(--muted); }
+    .spin { position: relative; width: 160px; height: 16px; margin: 24px auto 0; }
+    .spin::before { content: ""; position: absolute; inset: 7px 0; border-radius: 2px; background: var(--track); }
+    .spin i { position: absolute; left: 0; top: 0; width: 16px; height: 16px; animation: roll 1.1s ease-in-out infinite alternate; }
+    .spin svg { display: block; }
+    @keyframes roll { to { transform: translateX(144px) rotate(720deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin i { animation: none; } }
+    .bar { height: 4px; margin-top: 24px; border-radius: 2px; background: var(--track); overflow: hidden; }
+    .bar div { height: 100%; width: 0; background: var(--ring); transition: width .2s; }
+    #notes { margin-top: 16px; max-height: 148px; overflow-y: auto; text-align: start; white-space: pre-wrap; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); user-select: text; }
     #notes b { display: block; color: var(--text); margin-bottom: 2px; }
-    .buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
-    button { height: 44px; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+    .buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
+    button { height: 44px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); }
     button.primary { background: var(--accent); border-color: var(--accent); color: var(--onAccent); }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <main>
     <div class="logo" aria-hidden="true">
-      <svg width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="1024" height="1024" rx="232" fill="url(#bg)"/><g transform="translate(0 -15)"><rect x="432" y="190" width="160" height="300" rx="48" fill="#fff"/><path d="M290 458H734L512 712Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><rect x="262" y="790" width="500" height="88" rx="44" fill="#c7d2fe"/></g></svg>
+      <svg width="56" height="56" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1b1b1d"/><circle cx="32" cy="24" r="13" fill="#cde23c"/><path d="M23 14.6a13.6 13.6 0 0 1 0 18.8M41 14.6a13.6 13.6 0 0 0 0 18.8" fill="none" stroke="#1b1b1d" stroke-width="2.5"/><path d="M14 38v7a6 6 0 0 0 6 6h24a6 6 0 0 0 6-6v-7" fill="none" stroke="#f4f4f5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
     <h1 id="title">Fetchy</h1>
     <p id="status" role="status" aria-live="polite">Checking for updates…</p>
-    <div id="spin" class="spin" aria-hidden="true"></div>
+    <div id="spin" class="spin" aria-hidden="true"><i><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="#bfd42d"/><path d="M2.6 2.2a8.4 8.4 0 0 1 0 11.6M13.4 2.2a8.4 8.4 0 0 0 0 11.6" fill="none" stroke="#1c2203" stroke-width="1.3"/></svg></i></div>
     <div id="bar" class="bar" hidden><div></div></div>
     <div id="notes" hidden></div>
     <div id="buttons" class="buttons" hidden>

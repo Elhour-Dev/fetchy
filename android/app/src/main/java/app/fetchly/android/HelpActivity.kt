@@ -44,17 +44,17 @@ class HelpActivity : ThemedActivity() {
             setPadding(dp(16), 0, dp(16), dp(16))
             visibility = if (open) View.VISIBLE else View.GONE
         }
-        val chevron = label(if (open) "▴" else "▾", 20f, R.color.muted)
+        val chevron = android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_chevron); rotation = if (open) 180f else 0f }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             minimumHeight = dp(52)
             addView(label(title, 16f, bold = true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
             addView(chevron)
             setOnClickListener {
                 val show = body.visibility != View.VISIBLE
                 body.visibility = if (show) View.VISIBLE else View.GONE
-                chevron.text = if (show) "▴" else "▾"
+                chevron.rotation = if (show) 180f else 0f
             }
         }
         card.addView(head)
@@ -68,7 +68,7 @@ class HelpActivity : ThemedActivity() {
             body.add(tip, 12)
         }
         card.addView(body)
-        if (open) tintCard(card, R.color.card, R.color.accent)
+        if (open) tintCard(card, R.color.card, R.color.ink)
         return card
     }
 }

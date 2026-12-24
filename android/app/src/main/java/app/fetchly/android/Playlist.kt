@@ -9,7 +9,6 @@ import android.os.Looper
 import android.util.LruCache
 import android.widget.ImageView
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -89,12 +88,9 @@ object Pl {
                 Tools.init(app)
                 try { YoutubeDL.getInstance().destroyProcessById("pl-info") } catch (_: Exception) {}   // an older fetch, if any
                 val mix = try { Uri.parse(link).getQueryParameter("list")?.startsWith("RD") == true } catch (_: Exception) { false }
-                val req = YoutubeDLRequest(link).apply {
+                val req = Tools.request(app, link).apply {
                     addOption("--flat-playlist"); addOption("--yes-playlist"); addOption("-J")
-                    addOption("--cache-dir", Tools.ytCache(app).absolutePath)
                     if (mix) addOption("--playlist-end", MIX_CAP.toString())
-                    val c = Tools.cookiesFile(app)
-                    if (c.exists()) addOption("--cookies", c.absolutePath)
                 }
                 val out = YoutubeDL.getInstance().execute(req, "pl-info") { _, _, _ -> }.out
                 val info = JSONObject(out.substring(out.indexOf('{')))

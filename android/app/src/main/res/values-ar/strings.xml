@@ -25,9 +25,9 @@
     <string name="common_cookies_imported">تم استيراد ملفات الكوكيز.</string>
     <string name="common_cookies_bad_file">لا يبدو هذا الملف ملف cookies.txt (بتنسيق Netscape).</string>
     <string name="common_cookies_read_fail">تعذّرت قراءة هذا الملف.</string>
-    <string name="main_tagline">الصق الرابط.\nاحصل على الفيديو.</string>
-    <string name="main_works_with">يعمل مع YouTube وInstagram ومواقع كثيرة أخرى.</string>
-    <string name="main_paste_hint">الصق رابط الفيديو هنا</string>
+    <string name="main_tagline">الصق الرابط واحصل على الفيديو</string>
+    <string name="main_works_with">يعمل مع YouTube وTikTok وInstagram وأكثر من 1000 موقع آخر. الصق عدة روابط لتنزيلها كلها دفعة واحدة.</string>
+    <string name="main_paste_hint">الصق رابطاً أو أكثر</string>
     <string name="main_quality">الجودة</string>
     <string name="main_history">سجل التنزيلات</string>
     <string name="main_saved_note">تُحفظ الفيديوهات المكتملة في مجلد التنزيلات لديك.</string>
@@ -42,10 +42,6 @@
     <string name="main_started_failed_q">تعذّر تحميل الجودات. سيتم التنزيل بأفضل جودة.</string>
     <string name="main_started_best">جارٍ التنزيل بأفضل جودة.</string>
     <string name="main_untitled">فيديو بدون عنوان</string>
-    <string name="yt_login_title">هل تريد تسجيل الدخول إلى YouTube أولًا؟</string>
-    <string name="yt_login_body">كثيرًا ما يحظر YouTube التنزيل عندما لا تكون مسجّلًا للدخول. سجّل الدخول مرة واحدة الآن لتعمل تنزيلاتك لاحقًا.</string>
-    <string name="yt_login_tip">نصيحة: استخدم حسابًا ثانيًا وليس حسابك الرئيسي.</string>
-    <string name="main_not_now">ليس الآن</string>
     <string name="q_getting_ready">جارٍ التجهيز…</string>
     <string name="q_still_checking">ما زال الفحص جاريًا… يستغرق وقتًا طويلًا. يمكنك الضغط على تنزيل للحصول على أفضل جودة الآن.</string>
     <string name="q_checking">جارٍ فحص ما يقدمه هذا الفيديو…</string>
@@ -344,5 +340,36 @@
         <item>افتح الإعدادات واضغط على \"تحديث الأدوات\".</item>
         <item>اضغط على \"تسجيل الدخول\"، أو راجع \"تسجيل الدخول إلى YouTube أو Instagram\".</item>
         <item>اضغط على \"إعادة المحاولة\".</item>
+    </string-array>
+    <string name="fit_title">ملاءمة الحجم</string>
+    <string name="fit_off">إيقاف</string>
+    <string name="fit_mb">%1$d م.ب</string>
+    <string name="fit_hint_off">يصغّر الفيديو ليناسب التطبيقات التي تحدّ حجم الملفات</string>
+    <string name="fit_hint_10">يناسب الرفع المجاني على Discord</string>
+    <string name="fit_hint_16">يناسب فيديو WhatsApp</string>
+    <string name="fit_hint_25">يناسب مرفق البريد الإلكتروني</string>
+    <string name="fit_working">جارٍ تصغيره إلى أقل من %1$d ميغابايت…</string>
+    <string name="fit_failed">تم تنزيل الفيديو، لكن تعذّر تصغيره. حاول مجدداً بدون حد للحجم.</string>
+    <string name="fit_too_long">هذا الفيديو أطول من أن يتسع في %1$d ميغابايت. اختر حداً أكبر أو جزءاً أقصر.</string>
+    <string name="dl_label_fit">%1$s، أقل من %2$d ميغابايت</string>
+    <string name="many_links">الروابط: %1$d</string>
+    <string name="many_skipped">تم تخطي: %1$d. الصق روابط قوائم التشغيل وحدها.</string>
+    <string name="many_max">تُستخدم أول %1$d رابطاً فقط</string>
+    <string name="many_none">لا يمكن تنزيل أي رابط هنا</string>
+    <string name="many_quality_note">إذا لم تتوفر هذه الجودة لفيديو، تُستخدم أقرب جودة أقل منها</string>
+    <string name="many_started">التنزيلات التي بدأت: %1$d</string>
+    <string name="help_g_many_title">تنزيل عدة روابط دفعة واحدة</string>
+    <string name="help_g_many_note">حتى 30 رابطاً في المرة. لكل رابط بطاقة خاصة.</string>
+    <string name="help_g_fit_title">تصغير فيديو ليمكن إرساله</string>
+    <string name="help_g_fit_note">الفيديو الطويل يفقد جودة أكثر. لنتيجة أوضح، نزّل جزءاً منه فقط.</string>
+    <string-array name="help_g_many_steps">
+        <item>انسخ كل الروابط، مثلاً من ملاحظة أو محادثة.</item>
+        <item>في Fetchy، اضغط على لصق.</item>
+        <item>اختر جودة واحدة لها كلها، ثم اضغط على تنزيل.</item>
+    </string-array>
+    <string-array name="help_g_fit_steps">
+        <item>الصق الرابط.</item>
+        <item>تحت «ملاءمة الحجم»، اختر حد تطبيقك: 10 أو 16 أو 25 ميغابايت.</item>
+        <item>اضغط على تنزيل.</item>
     </string-array>
 </resources>

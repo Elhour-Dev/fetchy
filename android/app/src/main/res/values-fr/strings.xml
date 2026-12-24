@@ -25,9 +25,9 @@
     <string name="common_cookies_imported">Cookies importés.</string>
     <string name="common_cookies_bad_file">Ce fichier ne ressemble pas à un fichier cookies.txt (format Netscape).</string>
     <string name="common_cookies_read_fail">Impossible de lire ce fichier.</string>
-    <string name="main_tagline">Collez un lien.\nRécupérez la vidéo.</string>
-    <string name="main_works_with">Fonctionne avec YouTube, Instagram et de nombreux autres sites.</string>
-    <string name="main_paste_hint">Collez le lien de la vidéo ici</string>
+    <string name="main_tagline">Collez un lien, obtenez la vidéo</string>
+    <string name="main_works_with">Fonctionne avec YouTube, TikTok, Instagram et plus de 1 000 autres sites. Collez plusieurs liens pour tout télécharger en une fois.</string>
+    <string name="main_paste_hint">Collez un ou plusieurs liens</string>
     <string name="main_quality">Qualité</string>
     <string name="main_history">Historique des téléchargements</string>
     <string name="main_saved_note">Les vidéos terminées sont enregistrées dans votre dossier Téléchargements.</string>
@@ -42,10 +42,6 @@
     <string name="main_started_failed_q">Impossible de charger les qualités. Téléchargement en meilleure qualité.</string>
     <string name="main_started_best">Téléchargement en meilleure qualité.</string>
     <string name="main_untitled">Vidéo sans titre</string>
-    <string name="yt_login_title">Se connecter à YouTube d\'abord ?</string>
-    <string name="yt_login_body">YouTube bloque souvent les téléchargements quand vous n\'êtes pas connecté. Connectez-vous une fois maintenant, et vos téléchargements fonctionneront ensuite.</string>
-    <string name="yt_login_tip">Astuce : utilisez un deuxième compte, pas votre compte principal.</string>
-    <string name="main_not_now">Pas maintenant</string>
     <string name="q_getting_ready">Préparation…</string>
     <string name="q_still_checking">Vérification en cours… c\'est long. Vous pouvez appuyer sur Télécharger pour obtenir la meilleure qualité maintenant.</string>
     <string name="q_checking">Vérification de ce que propose cette vidéo…</string>
@@ -344,5 +340,36 @@
         <item>Ouvrez les Paramètres et touchez « Mettre à jour les outils ».</item>
         <item>Touchez « Se connecter », ou voyez « Se connecter à YouTube ou Instagram ».</item>
         <item>Touchez « Réessayer ».</item>
+    </string-array>
+    <string name="fit_title">Taille maximale</string>
+    <string name="fit_off">Désactivé</string>
+    <string name="fit_mb">%1$d Mo</string>
+    <string name="fit_hint_off">Réduit la vidéo pour les applications qui limitent la taille des fichiers</string>
+    <string name="fit_hint_10">Convient à un envoi Discord gratuit</string>
+    <string name="fit_hint_16">Convient à une vidéo WhatsApp</string>
+    <string name="fit_hint_25">Convient à une pièce jointe d’e-mail</string>
+    <string name="fit_working">Réduction à moins de %1$d Mo…</string>
+    <string name="fit_failed">La vidéo a été téléchargée, mais n’a pas pu être réduite. Réessayez sans limite de taille.</string>
+    <string name="fit_too_long">Cette vidéo est trop longue pour tenir dans %1$d Mo. Choisissez une limite plus grande ou un extrait plus court.</string>
+    <string name="dl_label_fit">%1$s, moins de %2$d Mo</string>
+    <string name="many_links">Liens : %1$d</string>
+    <string name="many_skipped">Ignorés : %1$d. Collez les liens de playlist séparément.</string>
+    <string name="many_max">Seuls les %1$d premiers liens sont utilisés</string>
+    <string name="many_none">Aucun de ces liens ne peut être téléchargé</string>
+    <string name="many_quality_note">Si une vidéo n’a pas cette qualité, la plus proche en dessous est utilisée</string>
+    <string name="many_started">Téléchargements lancés : %1$d</string>
+    <string name="help_g_many_title">Télécharger plusieurs liens à la fois</string>
+    <string name="help_g_many_note">Jusqu’à 30 liens à la fois. Chacun a sa propre carte.</string>
+    <string name="help_g_fit_title">Réduire une vidéo pour l’envoyer</string>
+    <string name="help_g_fit_note">Une longue vidéo perd plus de qualité. Pour un résultat plus net, n’en téléchargez qu’une partie.</string>
+    <string-array name="help_g_many_steps">
+        <item>Copiez tous les liens, par exemple depuis une note ou une discussion.</item>
+        <item>Dans Fetchy, touchez Coller.</item>
+        <item>Choisissez une qualité pour tous, puis touchez Télécharger.</item>
+    </string-array>
+    <string-array name="help_g_fit_steps">
+        <item>Collez le lien.</item>
+        <item>Sous « Taille maximale », choisissez la limite de votre application : 10, 16 ou 25 Mo.</item>
+        <item>Touchez Télécharger.</item>
     </string-array>
 </resources>

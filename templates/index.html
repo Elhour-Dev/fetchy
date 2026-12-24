@@ -1,32 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="description" content="Fetchy downloads public videos from the web. No account, no clutter." />
+  <meta name="description" content="Fetchy saves public videos from a link. No account needed." />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#f8fafc" />
+  <meta name="theme-color" content="#fafafa" />
   <title>Fetchy · Video downloader</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif']
-          },
-          boxShadow: {
-            card: '0 1px 2px rgba(15, 23, 42, 0.04), 0 28px 70px -32px rgba(15, 23, 42, 0.30)'
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="preload" href="/static/readex-pro.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/app.css" />
   <script>
     // Apply the saved/system theme before first paint to avoid a flash.
     (function () {
@@ -37,362 +20,230 @@
       } catch (_) {}
     })();
   </script>
-  <style>
-    :root { color-scheme: light; }
-    html.dark { color-scheme: dark; }
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      background-image: radial-gradient(ellipse 80% 44% at 50% -10%, rgba(99, 102, 241, 0.15), transparent 70%);
-      background-repeat: no-repeat;
-    }
-    html.dark body {
-      background-image: radial-gradient(ellipse 80% 44% at 50% -10%, rgba(99, 102, 241, 0.18), transparent 70%);
-    }
-    [hidden] { display: none !important; }
-    ::selection { background: rgba(99, 102, 241, 0.22); }
-    .skeleton-shimmer {
-      background-image: linear-gradient(100deg, rgba(148, 163, 184, 0.10) 20%, rgba(148, 163, 184, 0.24) 40%, rgba(148, 163, 184, 0.10) 60%);
-      background-size: 220% 100%;
-      animation: shimmer 1.5s ease-in-out infinite;
-    }
-    html.dark .skeleton-shimmer {
-      background-image: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 20%, rgba(255, 255, 255, 0.10) 40%, rgba(255, 255, 255, 0.04) 60%);
-    }
-    @keyframes shimmer { 0% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
-    @keyframes toast-in {
-      from { opacity: 0; transform: translateY(-7px) scale(0.985); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    .toast-in { animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-    @keyframes soft-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-    .soft-pulse { animation: soft-pulse 1.7s ease-in-out infinite; }
-    .url-invalid {
-      border-color: rgb(244 63 94 / 0.85) !important;
-    }
-    .url-invalid:focus {
-      border-color: rgb(244 63 94) !important;
-      box-shadow: 0 0 0 4px rgb(244 63 94 / 0.10) !important;
-    }
-    /* Arabic (right to left): keep the link box as it is, flip the rest */
-    html[dir="rtl"] #videoUrl, html[dir="rtl"] #videoUrl + div { direction: ltr; }
-    html[dir="rtl"] #videoUrl { text-align: left; }
-    html[dir="rtl"] #videoQuality { padding-right: 0.875rem; padding-left: 2.5rem; }
-    html[dir="rtl"] #videoQuality + svg { right: auto; left: 0.875rem; }
-    html[dir="rtl"] #toasts { right: auto; left: 0.75rem; }
-    html[dir="rtl"] #historyClear { margin-inline-start: auto; }
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto !important; }
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
-      }
-    }
-  </style>
 </head>
-<body class="min-h-[100dvh] bg-slate-50 font-sans text-slate-900 antialiased dark:bg-[#080b14] dark:text-slate-100">
-  <a href="#main" class="sr-only z-50 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
+<body>
+  <!-- One icon set (24 px grid, 1.5 stroke). Use: <svg class="i"><use href="#i-name"/></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14" /></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" /></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v5m0 3h.01" /></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" /></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" /></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></symbol>
+  </svg>
 
-  <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#080b14]/80">
-    <div class="mx-auto flex h-16 w-full max-w-[820px] items-center justify-between px-4 sm:px-6">
-      <a href="/" class="group flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#080b14]" aria-label="Fetchy home">
-        <span class="flex h-9 w-9 shrink-0 rounded-xl shadow-sm shadow-indigo-600/25 transition-transform duration-200 group-hover:-translate-y-0.5">
-          <svg class="h-9 w-9" viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="appIconBg" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="1024" height="1024" rx="232" fill="url(#appIconBg)"/><g transform="translate(0 -15)"><rect x="432" y="190" width="160" height="300" rx="48" fill="#fff"/><path d="M290 458H734L512 712Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><rect x="262" y="790" width="500" height="88" rx="44" fill="#c7d2fe"/></g></svg>
-        </span>
-        <span class="text-[17px] font-semibold tracking-tight">Fetchy</span>
-        <span class="hidden border-l border-slate-200 pl-3 text-xs font-medium text-slate-400 sm:inline dark:border-white/10 dark:text-slate-500">Video downloader</span>
-      </a>
+  <a class="skip" href="#main">Skip to content</a>
 
-      <div class="flex items-center gap-2">
-      <select id="langSelect" aria-label="Language" class="h-10 rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/10 dark:bg-[#0d1220] dark:text-slate-300"></select>
-      <button id="themeToggle" type="button" class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:border-white/20 dark:hover:text-white dark:focus-visible:ring-offset-[#080b14]" aria-label="Switch to dark theme">
-        <svg class="h-[18px] w-[18px] dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
-        </svg>
-        <svg class="hidden h-[18px] w-[18px] dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
-        </svg>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Fetchy home">
+      <svg viewBox="0 0 64 64" width="32" height="32" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1b1b1d" /><circle cx="32" cy="24" r="13" fill="#cde23c" /><path d="M23 14.6a13.6 13.6 0 0 1 0 18.8M41 14.6a13.6 13.6 0 0 0 0 18.8" fill="none" stroke="#1b1b1d" stroke-width="2.5" /><path d="M14 38v7a6 6 0 0 0 6 6h24a6 6 0 0 0 6-6v-7" fill="none" stroke="#f4f4f5" stroke-width="5" stroke-linecap="round" /></svg>
+      <span>Fetchy</span>
+    </a>
+    <div class="top-tools">
+      <select id="langSelect" class="quiet-select" aria-label="Language"></select>
+      <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark theme">
+        <svg class="i only-light" aria-hidden="true"><use href="#i-moon" /></svg>
+        <svg class="i only-dark" aria-hidden="true"><use href="#i-sun" /></svg>
       </button>
-      </div>
     </div>
   </header>
 
-  <main id="main" class="mx-auto w-full max-w-[760px] px-4 pb-14 pt-10 sm:px-6 sm:pt-14">
-    <div class="text-center">
-      <div class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400">
-        <span class="relative flex h-1.5 w-1.5">
-          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70"></span>
-          <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-        </span>
-        <span id="heroBadgeText">No sign-up · Files auto-delete after 1 hour</span>
-      </div>
-      <h1 class="mx-auto mt-5 max-w-[620px] text-balance text-[32px] font-semibold leading-[1.12] tracking-[-0.035em] text-slate-950 sm:text-[44px] dark:text-white">
-        Save what you love,<br class="hidden sm:block" />
-        <span class="text-indigo-600 dark:text-indigo-400">in one click.</span>
-      </h1>
-      <p class="mx-auto mt-4 max-w-[480px] text-pretty text-[15px] leading-6 text-slate-500 dark:text-slate-400">
-        Grab public videos in original quality. No accounts, no pop-ups, no clutter.
-      </p>
-    </div>
+  <main id="main" class="shell">
+    <section class="work" aria-label="Downloader">
+      <div id="videoPanel" class="work-in">
+        <h1>Paste a link, get the video</h1>
+        <p id="heroBadgeText" class="lead">No account needed · Files are deleted after 1 hour</p>
+        <p id="videoLive" class="sr" aria-live="polite"></p>
 
-    <section class="mt-8 overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-card sm:mt-10 dark:border-white/[0.08] dark:bg-[#0d1220]" aria-label="Downloader">
-      <div class="p-4 sm:p-7">
-        <!-- ============================== VIDEO ============================== -->
-        <div id="videoPanel">
-          <p id="videoLive" class="sr-only" aria-live="polite"></p>
-          <form id="videoForm" novalidate class="space-y-3">
-            <label for="videoUrl" class="sr-only">Video URL</label>
-            <div class="relative">
-              <span class="pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center text-slate-400 dark:text-slate-500">
-                <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M10 13a5 5 0 0 0 7.54.54l2.12-2.12a5 5 0 0 0-7.07-7.07L11.5 5.44" />
-                  <path d="M14 11a5 5 0 0 0-7.54-.54L4.34 12.6a5 5 0 0 0 7.07 7.07l1.09-1.09" />
-                </svg>
-              </span>
-              <input
-                id="videoUrl"
-                name="videoUrl"
-                type="url"
-                inputmode="url"
-                autocomplete="off"
-                autocapitalize="none"
-                spellcheck="false"
-                placeholder="youtube.com/watch?v=…  or paste any video link"
-                aria-describedby="videoHint videoUrlError"
-                class="h-14 w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3 pl-11 pr-[6.9rem] text-[14px] text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-white/[0.035] dark:text-white dark:placeholder:text-slate-500 dark:hover:border-white/20 dark:focus:border-indigo-400 dark:focus:bg-white/[0.05] dark:focus:ring-indigo-400/10"
-              />
-              <div class="absolute inset-y-2 right-2 flex items-center gap-0.5">
-                <button id="videoPaste" type="button" class="rounded-lg px-2.5 py-2 text-[12px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">Paste</button>
-                <button id="videoClear" type="button" class="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:bg-white/10 dark:hover:text-white" aria-label="Clear URL">
-                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-                </button>
-              </div>
-            </div>
-            <label id="videoPlaylistRow" class="hidden items-center gap-2 px-0.5 text-[13px] text-slate-600 dark:text-slate-300">
-              <input id="videoPlaylist" type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-indigo-600" />
-              Download the whole playlist (saved as a ZIP)
-            </label>
-            <div class="flex min-h-[18px] items-start justify-between gap-3 px-0.5">
-              <p id="videoHint" class="text-[11.5px] leading-4 text-slate-400 dark:text-slate-500">Works with YouTube, Vimeo, TikTok, and 1,000+ other sites.</p>
-              <p id="videoUrlError" role="alert" class="hidden text-[11.5px] font-medium leading-4 text-rose-600 dark:text-rose-400"></p>
-            </div>
-          </form>
-
-          <div id="ffmpegWarning" hidden class="mt-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-200" role="alert">
-            <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4m0 4h.01" /><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></svg>
-            <div class="text-[12px] leading-5">
-              <strong class="font-semibold">FFmpeg wasn't found on PATH.</strong>
-              High-quality merged video and MP3 audio need it. Install FFmpeg, restart Fetchy, then try again. Details are in the README.
-            </div>
+        <form id="videoForm" novalidate>
+          <label for="videoUrl" class="sr">Video link</label>
+          <div class="field">
+            <svg class="i" aria-hidden="true"><use href="#i-link" /></svg>
+            <input id="videoUrl" name="videoUrl" type="text" inputmode="url" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
+              placeholder="youtube.com/watch?v=…" aria-describedby="videoHint videoUrlError" />
+            <button id="videoClear" class="icon-btn hidden" type="button" aria-label="Clear link"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+            <button id="videoPaste" class="btn" type="button">Paste</button>
           </div>
+          <label id="videoPlaylistRow" class="check hidden">
+            <input id="videoPlaylist" type="checkbox" />
+            <span>Download the whole playlist (saved as a ZIP)</span>
+          </label>
+          <p id="videoUrlError" class="field-error hidden" role="alert"></p>
+          <p id="videoHint" class="hint">Works with YouTube, TikTok, Instagram and 1,000+ other sites. Paste several links to get them all at once.</p>
+        </form>
 
-          <div class="mt-7">
-            <div id="videoEmpty" class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 px-5 py-12 text-center dark:border-white/10">
-              <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/[0.05] dark:text-slate-500">
-                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
-              </span>
-              <p class="mt-4 text-[14px] font-semibold text-slate-800 dark:text-slate-200">Paste a video link to get started</p>
-              <p class="mt-1 max-w-[330px] text-[12.5px] leading-5 text-slate-400 dark:text-slate-500">Preview the title, thumbnail, duration, and available qualities before you download.</p>
-            </div>
+        <div id="ffmpegWarning" class="notice" hidden role="alert">
+          <svg class="i" aria-hidden="true"><use href="#i-alert" /></svg>
+          <p>
+            <strong>FFmpeg wasn't found on PATH.</strong>
+            High-quality merged video and MP3 audio need it. Install FFmpeg, restart Fetchy, then try again. Details are in the README.
+          </p>
+        </div>
 
-            <div id="videoSkeleton" hidden aria-hidden="true">
-              <div class="overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10">
-                <div class="skeleton-shimmer aspect-video w-full"></div>
-                <div class="space-y-3 p-4">
-                  <div class="skeleton-shimmer h-4 w-4/5 rounded"></div>
-                  <div class="skeleton-shimmer h-3 w-2/5 rounded"></div>
-                </div>
-              </div>
-              <div class="mt-5 space-y-2">
-                <div class="skeleton-shimmer h-3 w-20 rounded"></div>
-                <div class="skeleton-shimmer h-12 w-full rounded-xl"></div>
-                <div class="skeleton-shimmer h-12 w-full rounded-xl"></div>
-              </div>
-              <p class="mt-4 text-center text-[12px] text-slate-400 dark:text-slate-500">Fetching video details…</p>
-            </div>
+        <!-- Nothing pasted yet: the throw. -->
+        <div id="videoEmpty" class="empty">
+          <svg class="scene" viewBox="0 0 640 208" aria-hidden="true">
+            <path class="scene-ground" d="M0 176H640" />
+            <g class="scene-grass">
+              <path d="M36 176l-5-13M40 176l1-18M44 176l6-12M128 176l-4-9M132 176l3-13M250 176l-5-12M254 176l0-17M258 176l5-10M352 176l-3-9M356 176l4-14M446 176l-5-11M450 176l1-16M454 176l6-9M598 176l-6-13M602 176l0-19M606 176l6-12M628 176l-3-8" />
+            </g>
+            <path class="scene-path" d="M8 92C70 6 146 34 196 156C240 66 312 70 344 156C372 104 414 108 434 156C452 142 480 156 528 156" />
+            <ellipse class="scene-shadow" cx="528" cy="177" rx="21" ry="3" />
+            <g class="scene-ball">
+              <circle r="20" fill="#cde23c" />
+              <path d="M17.5-9.7A20 20 0 0 1-9.7 17.5 22 22 0 0 0 17.5-9.7Z" fill="#b4c92b" />
+              <path d="M-14-14.3a21 21 0 0 1 0 28.6M14-14.3a21 21 0 0 0 0 28.6" fill="none" stroke="#fbfdee" stroke-width="2.5" stroke-linecap="round" />
+            </g>
+          </svg>
+          <p class="hint">You see the title, the length and the qualities first. Nothing downloads until you say so.</p>
+        </div>
 
-            <div id="videoErrorCard" hidden class="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 dark:border-rose-400/20 dark:bg-rose-400/10">
-              <div class="flex gap-3">
-                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300">
-                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5m0 3h.01" /><circle cx="12" cy="12" r="9" /></svg>
-                </span>
-                <div class="min-w-0">
-                  <h2 id="videoErrorTitle" class="text-[13.5px] font-semibold text-rose-900 dark:text-rose-100">Couldn't fetch that video</h2>
-                  <p id="videoErrorText" class="mt-1 text-[12.5px] leading-5 text-rose-700 dark:text-rose-200/80"></p>
-                  <button id="videoRetry" type="button" class="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-rose-400/20 dark:bg-transparent dark:text-rose-200 dark:hover:bg-rose-400/10">
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
-                    Try again
-                  </button>
-                  <button id="videoErrorDownload" type="button" hidden class="mt-3 ml-2 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60">
-                    <svg data-spinner class="hidden h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="3" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
-                    <svg data-download-icon class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
-                    <span data-btn-label>Download best quality</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+        <div id="videoSkeleton" class="wait" hidden>
+          <div class="fetching" aria-hidden="true"><span><i class="ball"></i></span></div>
+          <p>Fetching video details…</p>
+        </div>
 
-            <div id="playlistPanel" hidden></div>
-
-            <div id="videoResult" hidden>
-              <div class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.035]">
-                <div class="relative aspect-video overflow-hidden bg-slate-200 dark:bg-white/[0.04]">
-                  <div id="videoThumbFallback" class="absolute inset-0 flex items-center justify-center text-slate-400 dark:text-slate-600">
-                    <svg class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
-                  </div>
-                  <img id="videoThumb" alt="" class="relative h-full w-full object-cover" />
-                  <span id="videoDuration" class="absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm"></span>
-                </div>
-                <div class="p-4">
-                  <h2 id="videoTitle" class="line-clamp-2 text-[14.5px] font-semibold leading-5 text-slate-900 dark:text-white"></h2>
-                  <div class="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-slate-400 dark:text-slate-500">
-                    <span id="videoUploader" class="truncate"></span>
-                    <span id="videoMetaDot" class="text-slate-300 dark:text-slate-600">·</span>
-                    <span id="videoSource" class="shrink-0"></span>
-                  </div>
-                </div>
-              </div>
-
-              <div id="videoQualityBlock" class="mt-5">
-                <div id="presetRow" class="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick quality choice"></div>
-                <div class="flex items-center justify-between gap-3">
-                  <label for="videoQuality" class="text-[12px] font-semibold text-slate-700 dark:text-slate-300">Quality</label>
-                  <span id="formatSize" class="text-[11px] font-medium tabular-nums text-slate-400 dark:text-slate-500"></span>
-                </div>
-                <div class="relative mt-2">
-                  <select id="videoQuality" class="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 pr-10 text-[13px] font-medium text-slate-800 outline-none transition hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100 dark:hover:border-white/20 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/10"></select>
-                  <svg class="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                </div>
-                <p id="formatDetail" class="mt-2 text-[11.5px] leading-4 text-slate-400 dark:text-slate-500"></p>
-
-                <div id="subsRow" hidden class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-slate-600 dark:text-slate-300">
-                  <label class="flex items-center gap-2">
-                    <input id="subsCheck" type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-indigo-600" />
-                    Embed subtitles
-                  </label>
-                  <select id="subsLang" aria-label="Subtitle language" class="h-9 max-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100"></select>
-                </div>
-                <details id="clipRow" class="mt-3 text-[13px] text-slate-600 dark:text-slate-300">
-                  <summary class="cursor-pointer select-none font-medium">Download only a part</summary>
-                  <div class="mt-2 flex items-center gap-2">
-                    <input id="clipStart" type="text" maxlength="16" placeholder="0:00" aria-label="Start time" class="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100" />
-                    <span>to</span>
-                    <input id="clipEnd" type="text" maxlength="16" placeholder="end" aria-label="End time" class="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2.5 text-[12.5px] text-slate-800 outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-[#0b101c] dark:text-slate-100" />
-                  </div>
-                  <p class="mt-1.5 text-[11.5px] leading-4 text-slate-400 dark:text-slate-500">Write times like 1:20 or 1:02:03. Leave both empty for the whole video.</p>
-                </details>
-                <label class="mt-3 flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                  <input id="sponsorCheck" type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-indigo-600" />
-                  Skip sponsor segments (YouTube)
-                </label>
-                <label class="mt-3 flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                  <input id="notifyCheck" type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-indigo-600" />
-                  Notify me when the download is done
-                </label>
-              </div>
-
-              <button id="videoDownload" type="button" class="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-[14px] font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-[#0d1220]">
-                <svg data-spinner class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="3" />
-                  <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-                </svg>
-                <svg data-download-icon class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
-                <span data-btn-label>Download video</span>
-              </button>
-
-            </div>
+        <div id="videoErrorCard" class="problem" hidden>
+          <h2 id="videoErrorTitle">Couldn't fetch that video</h2>
+          <p id="videoErrorText"></p>
+          <div class="row-btns">
+            <button id="videoRetry" class="btn" type="button"><svg class="i" aria-hidden="true"><use href="#i-retry" /></svg>Try again</button>
+            <button id="videoErrorDownload" class="btn" type="button" hidden>
+              <svg data-spinner class="i spin hidden" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9" /></svg>
+              <svg data-download-icon class="i" aria-hidden="true"><use href="#i-down" /></svg>
+              <span data-btn-label>Download best quality</span>
+            </button>
           </div>
         </div>
 
-      </div>
-    </section>
+        <div id="playlistPanel" hidden></div>
+        <div id="manyPanel" hidden></div>
 
-    <!-- Started downloads, one row each. The box above is free for the next link meanwhile. -->
-    <section id="downloadsSection" hidden class="mt-5 overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-card dark:border-white/[0.08] dark:bg-[#0d1220]" aria-label="Downloads">
-      <h2 id="downloadsCount" class="px-5 pt-4 text-[13px] font-semibold text-slate-700 dark:text-slate-200">Downloads</h2>
-      <ul id="downloadsList" class="space-y-3 p-4 pt-3"></ul>
-    </section>
-    <template id="dlRowTemplate">
-      <li class="rounded-2xl border p-4">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p data-title class="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100"></p>
-            <p data-sub class="mt-0.5 truncate text-[11.5px] text-slate-400 dark:text-slate-500"></p>
+        <div id="videoResult" class="card result" hidden>
+          <div class="media">
+            <div class="thumb">
+              <div id="videoThumbFallback" class="thumb-none"><svg class="i" aria-hidden="true"><use href="#i-video" /></svg></div>
+              <img id="videoThumb" alt="" />
+              <span id="videoDuration" class="thumb-time"></span>
+            </div>
+            <div class="media-text">
+              <h2 id="videoTitle" dir="auto"></h2>
+              <p class="meta"><bdi id="videoUploader"></bdi><span id="videoMetaDot"> · </span><bdi id="videoSource"></bdi></p>
+            </div>
           </div>
-          <button data-cancel type="button" class="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">Cancel</button>
-          <button data-close type="button" hidden aria-label="Remove from the list" class="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">✕</button>
-        </div>
-        <div data-progress class="mt-3">
-          <div class="flex items-center justify-between gap-3">
-            <span data-stage class="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">Starting download…</span>
-            <span data-percent class="text-[12.5px] font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">0%</span>
+
+          <div id="videoQualityBlock">
+            <div class="group">
+              <div class="group-head"><label for="videoQuality">Quality</label><span id="formatSize" class="num" dir="auto"></span></div>
+              <div id="presetRow" class="seg" role="group" aria-label="Quick quality choice"></div>
+              <div class="select"><select id="videoQuality"></select><svg class="i" aria-hidden="true"><use href="#i-chevron" /></svg></div>
+              <p id="formatDetail" class="hint"></p>
+            </div>
+
+            <div id="fitRow" class="group">
+              <div class="group-head"><span id="fitLabel">Fit to size</span></div>
+              <div id="fitSeg" class="seg" role="group" aria-labelledby="fitLabel"></div>
+              <p id="fitHint" class="hint"></p>
+            </div>
+
+            <div class="group options">
+              <div id="subsRow" class="option" hidden>
+                <label class="check"><input id="subsCheck" type="checkbox" /><span>Embed subtitles</span></label>
+                <select id="subsLang" class="quiet-select" aria-label="Subtitle language"></select>
+              </div>
+              <label class="check"><input id="sponsorCheck" type="checkbox" /><span>Skip sponsor segments (YouTube)</span></label>
+              <label class="check"><input id="notifyCheck" type="checkbox" /><span>Notify me when the download is done</span></label>
+              <details id="clipRow" class="fold">
+                <summary><svg class="i" aria-hidden="true"><use href="#i-chevron" /></svg>Download only a part</summary>
+                <div class="clip">
+                  <input id="clipStart" class="input num" type="text" maxlength="16" placeholder="0:00" aria-label="Start time" />
+                  <span>to</span>
+                  <input id="clipEnd" class="input num" type="text" maxlength="16" placeholder="end" aria-label="End time" />
+                </div>
+                <p class="hint">Write times like 1:20 or 1:02:03. Leave both empty for the whole video.</p>
+              </details>
+            </div>
           </div>
-          <div data-track role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="mt-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
-            <div data-bar class="h-full rounded-full bg-indigo-500 transition-[width] duration-300 ease-out dark:bg-indigo-400" style="width: 0%"></div>
-          </div>
-          <div class="mt-2 flex items-center justify-between gap-3 text-[11px] text-slate-400 dark:text-slate-500">
-            <span data-speed class="tabular-nums">—</span>
-            <span data-eta class="tabular-nums">—</span>
-          </div>
-        </div>
-        <div data-done hidden class="mt-2">
-          <p class="text-[12.5px] font-semibold text-emerald-900 dark:text-emerald-100">Your file is ready</p>
-          <p data-meta class="mt-0.5 text-[11.5px] leading-5 text-emerald-700 dark:text-emerald-200/80"></p>
-          <a data-link href="#" class="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0d1220]">
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M5 19h14" /></svg>
-            Download file
-          </a>
-        </div>
-        <div data-error hidden class="mt-2">
-          <p data-error-text class="text-[12.5px] leading-5 text-rose-700 dark:text-rose-200/80"></p>
-          <button data-retry type="button" class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-rose-400/20 dark:bg-transparent dark:text-rose-200 dark:hover:bg-rose-400/10">
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
-            Try again
+
+          <button id="videoDownload" class="btn primary big" type="button">
+            <svg data-spinner class="i spin hidden" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9" /></svg>
+            <svg data-download-icon class="i" aria-hidden="true"><use href="#i-down" /></svg>
+            <span data-btn-label>Download video</span>
           </button>
         </div>
-        <p data-stopped hidden class="mt-2 text-[12.5px] text-slate-500 dark:text-slate-400">Download cancelled.</p>
-      </li>
-    </template>
-
-    <details id="historySection" hidden class="mt-5 overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-card dark:border-white/[0.08] dark:bg-[#0d1220]">
-      <summary id="historyCount" class="cursor-pointer select-none px-5 py-4 text-[13px] font-semibold text-slate-700 dark:text-slate-200">History</summary>
-      <div class="border-t border-slate-100 px-3 pb-3 pt-2 dark:border-white/5">
-        <ul id="historyList" class="divide-y divide-slate-100 dark:divide-white/5"></ul>
-        <div class="px-2 pt-2 text-right">
-          <button id="historyClear" type="button" class="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">Clear history</button>
-        </div>
       </div>
-    </details>
 
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[11px] text-slate-400 dark:text-slate-500">
-      <span class="inline-flex items-center gap-1.5"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></svg>Public links only</span>
-      <span class="inline-flex items-center gap-1.5"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg><span id="footKeepText">Auto-deletes after 1 hour</span></span>
-      <span class="inline-flex items-center gap-1.5"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>No account needed</span>
-    </div>
+      <footer class="foot">
+        <p>For personal, lawful use with public links. Please respect copyright and each site's terms.</p>
+        <div class="foot-tools">
+          <button id="updateTools" class="link" type="button">Update tools</button>
+          <span id="toolVersions" class="num"></span>
+          <span id="updateStatus" role="status" aria-live="polite"></span>
+        </div>
+      </footer>
+    </section>
 
-    <p class="mt-8 text-center text-[11px] leading-5 text-slate-400 dark:text-slate-600">
-      Built for personal, lawful use. Please respect copyright and each site's terms.
-    </p>
+    <!-- Started downloads, one row each. The box on the other side is free for the next link meanwhile. -->
+    <aside class="rail">
+      <section id="downloadsSection" class="is-empty" aria-label="Downloads">
+        <h2 id="downloadsCount">Downloads</h2>
+        <p class="hint rail-empty">Your downloads land here</p>
+        <ul id="downloadsList"></ul>
+      </section>
 
-    <div class="mt-4 flex flex-col items-center gap-1 text-center text-[11px] leading-5 text-slate-400 dark:text-slate-500">
-      <button id="updateTools" type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">Update tools</button>
-      <p id="updateStatus" role="status" aria-live="polite" class="min-h-[1.25rem]"></p>
-      <p id="toolVersions"></p>
-    </div>
+      <details id="historySection" class="fold history" hidden>
+        <summary><svg class="i" aria-hidden="true"><use href="#i-chevron" /></svg><span id="historyCount">History</span></summary>
+        <ul id="historyList"></ul>
+        <button id="historyClear" class="link" type="button">Clear history</button>
+      </details>
+    </aside>
   </main>
 
-  <div id="toasts" class="pointer-events-none fixed right-3 top-20 z-50 flex w-[calc(100%-1.5rem)] max-w-[360px] flex-col gap-2 sm:right-5" aria-live="polite" aria-atomic="false"></div>
+  <template id="dlRowTemplate">
+    <li class="dl">
+      <div class="dl-head">
+        <div class="dl-text">
+          <p data-title class="dl-title" dir="auto"></p>
+          <p data-sub class="meta"></p>
+        </div>
+        <button data-cancel class="link" type="button">Cancel</button>
+        <button data-close class="icon-btn small" type="button" hidden aria-label="Remove from the list"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+      </div>
+      <div data-progress>
+        <div data-track class="track" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span data-bar class="track-fill"></span>
+          <span class="track-run"><i class="ball"></i></span>
+        </div>
+        <p class="dl-line"><span data-stage>Starting download…</span><span data-percent class="num">0%</span></p>
+        <p class="dl-line meta"><span data-speed class="num"></span><span data-eta class="num"></span></p>
+      </div>
+      <div data-done class="dl-done" hidden>
+        <p class="ok">Your file is ready</p>
+        <p data-meta class="meta"></p>
+        <a data-link class="btn small" href="#">Download file</a>
+      </div>
+      <div data-error class="dl-error" hidden>
+        <p data-error-text></p>
+        <button data-retry class="btn small" type="button">Try again</button>
+      </div>
+      <p data-stopped class="meta" hidden>Download cancelled.</p>
+    </li>
+  </template>
 
-  <noscript>
-    <div class="fixed inset-x-4 top-20 z-50 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-800 shadow-lg">Fetchy needs JavaScript enabled to fetch links and show downloads.</div>
-  </noscript>
+  <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript><p class="noscript">Fetchy needs JavaScript enabled to fetch links and show downloads.</p></noscript>
 
   <script src="/static/i18n-data.js"></script>
   <script src="/static/i18n.js"></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/playlist.js" defer></script>
+  <script src="/static/many.js" defer></script>
   <script src="/static/help.js" defer></script>
 </body>
 </html>

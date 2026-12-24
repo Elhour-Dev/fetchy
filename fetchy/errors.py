@@ -35,9 +35,15 @@ LOGIN_HELP_BOT = (
     "Help > Cookies and press \"Use browser cookies\". Then try again."
 )
 
+TIKTOK_REGION = (
+    "TikTok didn't give this video to your network. TikTok is blocked in some places; "
+    "a connection from another country can help."
+)
+
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 _KNOWN_ERRORS = (
+    (("drm protected",), "This video is copy-protected by the site, so it can't be downloaded."),
     (("ffmpeg", "not found"), "FFmpeg isn't installed or isn't on PATH. Install FFmpeg and restart Fetchy to merge high-quality video and audio."),
     (("ffprobe", "not found"), "FFmpeg is missing. Install FFmpeg and restart Fetchy."),
     (("private video",), "This video is private, so it can't be downloaded."),
@@ -50,6 +56,8 @@ _KNOWN_ERRORS = (
     (("log in",), LOGIN_HELP),
     (("empty media response",), LOGIN_HELP),
     (("--cookies",), LOGIN_HELP),
+    (("tiktok.com/", "/about"), TIKTOK_REGION),
+    (("[tiktok]", "unexpected response"), TIKTOK_REGION),
     (("video unavailable",), "This video isn't available. It may have been removed or blocked in your region."),
     (("this video is not available",), "This video isn't available in your region."),
     (("unsupported url",), "This site isn't supported. Paste a direct video or a supported page URL."),

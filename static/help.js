@@ -1,8 +1,8 @@
 /* Fetchy Help guide. Plain JS, no libraries, works offline.
    One section per topic, each with short numbered steps: "How to" first, then "Fix a problem".
    Same content and structure as the mobile app.
-   Also adds: Help button, "How to fix" links, "Copy error details", the Cookies box (in the login section),
-   and the one-time "Log in to YouTube first?" question. */
+   Also adds: Help button, "How to fix" links, "Copy error details" and the Cookies box (in the login section).
+   Styles are in app.css. */
 (function () {
   'use strict';
 
@@ -17,12 +17,22 @@
       note: 'The file goes to your Downloads folder.'
     },
     {
+      id: 'many', title: 'Download many links at once',
+      steps: ['Copy all the links, for example from a note or a chat.', 'Click Paste in Fetchy.', 'Pick one quality for all of them, then click Download.'],
+      note: 'Up to 30 links at a time. Each one gets its own line under Downloads.'
+    },
+    {
+      id: 'fit', title: 'Make a video small enough to send',
+      steps: ['Paste the link.', 'Under "Fit to size", pick the limit of your app: 10, 16 or 25 MB.', 'Click "Download video".'],
+      note: 'A long video loses more quality to fit. For a sharper result, download only a part of it.'
+    },
+    {
       id: 'playlist', title: 'Download a playlist',
       steps: ['Paste a playlist link.', 'Tick the videos you want.', 'Pick one quality, then click Download.', 'If some fail, click "Retry failed" at the end.'],
       note: 'Each playlist gets its own folder in Downloads. Videos you already have are skipped.'
     },
     {
-      id: 'login', title: 'Log in to YouTube or Instagram', cookies: true,
+      id: 'login', title: 'Log in to YouTube or Instagram', cookies: true,   // only when a site refuses without one
       steps: ['Log in to the site in Firefox on this computer.', 'Below, pick Firefox and click "Use browser cookies".', 'Paste the link again, or click "Try again".'],
       note: 'Chrome and Edge often cannot share their cookies (close the browser first). Firefox works best. You can also upload a cookies.txt file. ' + TIP + ' ' + COOKIE_NOTE
     },
@@ -78,6 +88,12 @@
       fix: ['Open the link in your browser. If you cannot see it, Fetchy cannot either.', 'Private: log in with an account that can see it, use browser cookies, then try again.', 'Deleted: it is gone for good.']
     },
     {
+      id: 'tt_region', title: 'TikTok is blocked here',
+      match: /tiktok didn.t give/i,
+      why: 'TikTok does not work in some countries, so it sends no video to your network.',
+      fix: ['Open the link in your browser. If TikTok does not open there either, it is blocked where you are.', 'Try another network, for example mobile data.', 'Try a connection from another country.']
+    },
+    {
       id: 'g_unsupported', title: 'Link not supported',
       match: /unsupported url|aren.t allowed|private network|local and private|not supported|no video|videos only|could not find|no media|not a valid|invalid url|no supported/i,
       why: 'The link is not a video page, is cut off, or the site is not supported.',
@@ -110,7 +126,7 @@
   ];
 
   // Order matters: the first match wins.
-  var ORDER = ['g_browser_cookies', 'yt_bot', 'g_format', 'g_ffmpeg', 'yt_unavail', 'g_unsupported', 'ig_private', 'ig_empty', 'ig_login', 'g_update', 'g_network'];
+  var ORDER = ['tt_region', 'g_browser_cookies', 'yt_bot', 'g_format', 'g_ffmpeg', 'yt_unavail', 'g_unsupported', 'ig_private', 'ig_empty', 'ig_login', 'g_update', 'g_network'];
 
   function problemById(id) {
     for (var i = 0; i < PROBLEMS.length; i++) if (PROBLEMS[i].id === id) return PROBLEMS[i];
@@ -125,61 +141,6 @@
     return null;
   }
 
-  // Look: same palette as the app (slate neutrals, indigo accent, rounded cards). Dark mode follows the app's "dark" class.
-  var css = '' +
-    '#fhOverlay,#fhAsk,#helpButton{--bg:#f8fafc;--card:#fff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--accent:#4f46e5;--tonal:#eef2ff;--tonalText:#4338ca;--tipBg:#fffbeb;--tipBorder:#fde68a;--tipText:#92400e}' +
-    '#fhOverlay,#fhAsk{position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.55);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:16px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}' +
-    'html.dark #fhOverlay,html.dark #fhAsk,html.dark #helpButton{--bg:#080b14;--card:rgba(255,255,255,.04);--border:rgba(255,255,255,.1);--text:#f1f5f9;--muted:#94a3b8;--accent:#818cf8;--tonal:rgba(99,102,241,.15);--tonalText:#c7d2fe;--tipBg:rgba(245,158,11,.1);--tipBorder:rgba(245,158,11,.25);--tipText:#fcd34d}' +
-    '#fhOverlay.open,#fhAsk.open{display:flex}' +
-    '#fhAsk{z-index:110}' +
-    '.fhAskBox{background:var(--bg);color:var(--text);max-width:420px;width:100%;border-radius:20px;border:1px solid var(--border);box-shadow:0 28px 70px -24px rgba(15,23,42,.5);padding:22px;font-size:14.5px;line-height:1.55}' +
-    '.fhAskBox h2{margin:0;font-size:19px;font-weight:700}.fhAskBox p{margin:8px 0 0;color:var(--muted)}' +
-    '.fhAskBox .fhFoot{margin-top:18px}.fhAskBox .fhBtn{padding:9px 16px}' +
-    '#fhBox{background:var(--bg);color:var(--text);max-width:720px;width:100%;max-height:92vh;overflow-y:auto;overflow-x:hidden;border-radius:20px;border:1px solid var(--border);box-shadow:0 28px 70px -24px rgba(15,23,42,.5);font-size:14.5px;line-height:1.55}' +
-    '#fhBox *{box-sizing:border-box}' +
-    '.fhHead{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;gap:12px;padding:20px 20px 14px;background:var(--bg);border-bottom:1px solid var(--border)}' +
-    '.fhHead h2{margin:0;font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}' +
-    '.fhHead p{margin:4px 0 0;color:var(--muted);font-size:13.5px}' +
-    '.fhX{margin-inline-start:auto;flex:none;width:36px;height:36px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center}' +
-    '.fhX:hover{color:var(--text)}' +
-    '.fhBody{padding:16px 20px 20px;display:flex;flex-direction:column;gap:8px}' +
-    '.fhGroup{margin:10px 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}' +
-    '.fhGroup:first-child{margin-top:0}' +
-    '.fhCard{border:1px solid var(--border);border-radius:16px;background:var(--card);overflow:hidden}' +
-    '.fhCard{scroll-margin-top:96px}' +
-    '.fhCard.open{border-color:var(--accent)}' +
-    '.fhCardHead{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;background:none;border:0;color:inherit;font:inherit;text-align:start;cursor:pointer}' +
-    '.fhCardHead:focus-visible,.fhX:focus-visible,.fhBtn:focus-visible,.fhLink:focus-visible,.fhAskBox .fhBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}' +
-    '.fhCardTitle{display:block;font-size:15px;font-weight:700}' +
-    '.fhChev{margin-inline-start:auto;flex:none;color:var(--muted);transition:transform .15s}' +
-    '.fhCard.open .fhChev{transform:rotate(180deg)}' +
-    '.fhCardBody{padding:0 16px 16px}' +
-    '.fhWhy{margin:0;color:var(--muted)}' +
-    '.fhCardBody ol{margin:6px 0 0;padding-inline-start:22px;list-style:decimal}.fhCardBody li{margin:3px 0;display:list-item}' +
-    '.fhCardBody[hidden]{display:none}' +
-    '.fhTip{background:var(--tipBg);border:1px solid var(--tipBorder);color:var(--tipText);border-radius:12px;padding:10px 12px;font-size:13px;margin-top:12px}' +
-    '.fhCard.flash{animation:fhFlash 1.4s ease-out}' +
-    '@keyframes fhFlash{0%{background:var(--tonal)}100%{background:var(--card)}}' +
-    '.fhCookies{border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:12px}' +
-    '.fhCookies h3{margin:0;font-size:15px;font-weight:700}.fhCookies p{margin:4px 0 0;color:var(--muted);font-size:13px}' +
-    '.fhRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}' +
-    '.fhRow input[type=file]{font-size:12.5px;max-width:100%;min-width:0;flex:1 1 200px}' +
-    '.fhBtn{border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}' +
-    '.fhBtn:hover{border-color:var(--accent)}' +
-    '#helpButton{height:40px;border-radius:12px;padding:0 16px;font-size:13px;color:#475569}html.dark #helpButton{color:#cbd5e1}' +
-    '.fhBtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}' +
-    'html.dark .fhBtn.primary{color:#0b101c}' +
-    '.fhStatus{margin-top:10px!important;font-size:12.5px!important}' +
-    '.fhFoot{display:flex;gap:8px;flex-wrap:wrap}' +
-    '.fhHolder{display:flex;align-items:center;gap:8px;margin-top:10px}' +
-    '.fhHolder:empty{display:none}' +
-    '.fhLink{font-size:12px;font-weight:600;cursor:pointer;border:0;border-radius:8px;padding:6px 12px;background:#eef2ff;color:#4338ca}' +
-    '.fhLink:hover{background:#e0e7ff}' +
-    '.fhLink.fhGhost{margin-inline-start:auto;background:none;color:#64748b}.fhLink.fhGhost:hover{background:rgba(100,116,139,.12)}' +
-    'html.dark .fhLink{background:rgba(99,102,241,.15);color:#c7d2fe}html.dark .fhLink:hover{background:rgba(99,102,241,.25)}' +
-    'html.dark .fhLink.fhGhost{background:none;color:#94a3b8}html.dark .fhLink.fhGhost:hover{background:rgba(255,255,255,.08)}' +
-    '@media (max-width:520px){#fhOverlay{padding:0}#fhBox{max-height:100vh;border-radius:0;height:100%}}';
-
   function el(tag, props, kids) {
     var e = document.createElement(tag);
     if (props) for (var k in props) { if (k === 'text') e.textContent = props[k]; else e.setAttribute(k, props[k]); }
@@ -187,11 +148,9 @@
     return e;
   }
 
-  var CHEVRON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-  var CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  var icon = function (name) { return '<svg class="i" aria-hidden="true"><use href="#i-' + name + '"/></svg>'; };
 
-  var overlay, box, ask, lastError = '';
-  var afterClose = null;   // runs when Help closes (the link waiting for the login question)
+  var overlay, box, lastError = '';
 
   function setOpen(card, open) {
     card.classList.toggle('open', open);
@@ -205,7 +164,7 @@
     var head = el('button', { type: 'button', 'class': 'fhCardHead', 'aria-expanded': 'false' }, [
       el('span', { 'class': 'fhCardTitle', text: title })
     ]);
-    var chev = el('span', { 'class': 'fhChev', 'aria-hidden': 'true' }); chev.innerHTML = CHEVRON;
+    var chev = el('span', { 'class': 'fhChev', 'aria-hidden': 'true' }); chev.innerHTML = icon('chevron');
     head.appendChild(chev);
     var body = el('div', { 'class': 'fhCardBody', hidden: '' });
     if (why) body.appendChild(el('p', { 'class': 'fhWhy', text: why }));
@@ -220,13 +179,12 @@
   }
 
   function build() {
-    var st = el('style'); st.textContent = css; document.head.appendChild(st);
     box = el('div', { id: 'fhBox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Help' });
 
-    var x = el('button', { type: 'button', 'class': 'fhX', 'aria-label': 'Close help' }); x.innerHTML = CLOSE;
+    var x = el('button', { type: 'button', 'class': 'icon-btn fhX', 'aria-label': 'Close help' }); x.innerHTML = icon('close');
     x.addEventListener('click', closeHelp);
     box.appendChild(el('div', { 'class': 'fhHead' }, [
-      el('div', null, [el('h2', { text: 'Help' }), el('p', { text: 'Click a topic to open it.' })]),
+      el('div', null, [el('h2', { text: 'Help' }), el('p', { text: 'Click a topic to open it' })]),
       x
     ]));
 
@@ -236,72 +194,19 @@
     body.appendChild(el('h3', { 'class': 'fhGroup', text: 'Fix a problem' }));
     PROBLEMS.forEach(function (p) { body.appendChild(buildSection(p.id, p.title, p.why, p.fix, null, null)); });
 
-    var copy = el('button', { type: 'button', 'class': 'fhBtn', text: 'Copy error details' });
+    var copy = el('button', { type: 'button', 'class': 'btn', text: 'Copy error details' });
     copy.addEventListener('click', function () { copyDetails(copy); });
-    var close = el('button', { type: 'button', 'class': 'fhBtn', text: 'Close' });
+    var close = el('button', { type: 'button', 'class': 'btn', text: 'Close' });
     close.addEventListener('click', closeHelp);
-    body.appendChild(el('div', { 'class': 'fhFoot', style: 'margin-top:8px' }, [copy, close]));
+    body.appendChild(el('div', { 'class': 'fhFoot' }, [copy, close]));
     box.appendChild(body);
 
     overlay = el('div', { id: 'fhOverlay' }, [box]);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) closeHelp(); });
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape') return;
-      if (ask.classList.contains('open')) closeAsk(true); else closeHelp();
+      if (e.key === 'Escape') closeHelp();
     });
     document.body.appendChild(overlay);
-    buildAsk();
-  }
-
-  // ---- "Log in to YouTube first?" Asked for a YouTube link while no login is set up (once per link) ----
-  var YT_HOST = /(^|\.)(youtube\.com|youtu\.be)$/i;
-  var askCont = null, askBusy = false, noCookieApi = false, askedLink = '';
-
-  function buildAsk() {
-    var yes = el('button', { type: 'button', 'class': 'fhBtn primary', text: 'Log in' });
-    var no = el('button', { type: 'button', 'class': 'fhBtn', text: 'Not now' });
-    yes.addEventListener('click', function () {
-      afterClose = askCont; askCont = null;   // the link goes on when Help closes
-      closeAsk(false);
-      openHelp('login');
-    });
-    no.addEventListener('click', function () { closeAsk(true); });
-    ask = el('div', { id: 'fhAsk', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fhAskTitle' }, [
-      el('div', { 'class': 'fhAskBox' }, [
-        el('h2', { id: 'fhAskTitle', text: 'Log in to YouTube first?' }),
-        el('p', { text: 'YouTube often blocks downloads when you are not logged in. Set up your login once now, and your downloads work later.' }),
-        el('p', { text: TIP }),
-        el('div', { 'class': 'fhFoot' }, [yes, no])
-      ])
-    ]);
-    document.body.appendChild(ask);
-  }
-
-  function closeAsk(goOn) {
-    ask.classList.remove('open');
-    var f = askCont; askCont = null;
-    if (goOn && f) f();
-  }
-
-  // True when Fetchy asks first: then cont() runs after the answer. False: go on now.
-  function askLogin(url, cont) {
-    var host = '';
-    try { host = new URL(url).hostname; } catch (e) { return false; }
-    if (noCookieApi || !YT_HOST.test(host)) return false;
-    if (url === askedLink) return false;   // already asked for this link
-    askCont = cont;   // a newer link replaces the waiting one
-    if (askBusy || ask.classList.contains('open')) return true;
-    askBusy = true;
-    api('GET', '/api/cookies').then(function (j) {
-      askBusy = false;
-      if (j.file || j.browser) { closeAsk(true); return; }   // a login is already set up
-      askedLink = url;
-      ask.classList.add('open');
-      ask.querySelector('.primary').focus();
-    }, function () {   // no login settings here (for example the web version): just go on
-      askBusy = false; noCookieApi = true; closeAsk(true);
-    });
-    return true;
   }
 
   // ---- Cookies box: use browser cookies or upload cookies.txt (local use only) ----
@@ -325,17 +230,17 @@
     wrap.appendChild(el('h3', { text: 'Cookies' }));
     wrap.appendChild(el('p', { text: 'Only needed when a site asks for a login. Log in to the site in your browser first. Cookies stay on this computer.' }));
     var status = el('p', { 'class': 'fhStatus', role: 'status' });
-    var sel = el('select', { 'aria-label': 'Browser', 'class': 'fhBtn' });
+    var sel = el('select', { 'aria-label': 'Browser', 'class': 'btn' });
     ['firefox', 'chrome', 'edge', 'brave', 'opera', 'chromium', 'vivaldi'].forEach(function (b) {
       sel.appendChild(el('option', { value: b, text: b === 'firefox' ? 'Firefox (best)' : b.charAt(0).toUpperCase() + b.slice(1) }));
     });
     var hint = el('p', { 'class': 'fhStatus', text: '' });
     function showHint() { hint.textContent = /^(chrome|edge|brave|chromium|opera|vivaldi)$/.test(sel.value) ? 'Newer versions of this browser block this, even when it is closed. Firefox works best.' : ''; }
     sel.addEventListener('change', showHint);
-    var useBtn = el('button', { type: 'button', 'class': 'fhBtn primary', text: 'Use browser cookies' });
+    var useBtn = el('button', { type: 'button', 'class': 'btn', text: 'Use browser cookies' });
     var file = el('input', { type: 'file', accept: '.txt,text/plain', 'aria-label': 'cookies.txt file' });
-    var upBtn = el('button', { type: 'button', 'class': 'fhBtn', text: 'Upload cookies.txt' });
-    var clrBtn = el('button', { type: 'button', 'class': 'fhBtn', text: 'Remove cookies' });
+    var upBtn = el('button', { type: 'button', 'class': 'btn', text: 'Upload cookies.txt' });
+    var clrBtn = el('button', { type: 'button', 'class': 'btn', text: 'Remove cookies' });
     function show(j) {
       var parts = [];
       if (j.file) parts.push('cookies.txt is in use');
@@ -385,13 +290,9 @@
     setOpen(d, true);
     d.scrollIntoView({ block: 'start' });
     d.querySelector('.fhCardHead').focus({ preventScroll: true });
-    d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
   }
   function closeHelp() {
-    if (!overlay.classList.contains('open')) return;
     overlay.classList.remove('open');
-    var f = afterClose; afterClose = null;
-    if (f) f();
   }
 
   function details(msg) {
@@ -408,7 +309,7 @@
 
   function copyDetails(btn, msg) {
     var text = details(msg), old = btn.textContent;
-    function done(ok) { btn.textContent = ok ? 'Copied!' : 'Copy failed'; setTimeout(function () { btn.textContent = old; }, 1800); }
+    function done(ok) { btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { btn.textContent = old; }, 1800); }
     function fallback() {
       var ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
@@ -432,11 +333,11 @@
       lastError = msg;
       var id = findTopic(msg);
       if (id) {
-        var a = el('button', { type: 'button', 'class': 'fhLink', 'data-help-topic': id, text: 'How to fix' });
+        var a = el('button', { type: 'button', 'class': 'link', 'data-help-topic': id, text: 'How to fix' });
         a.addEventListener('click', function () { openHelp(id); });
         holder.appendChild(a);
       }
-      var c = el('button', { type: 'button', 'class': 'fhLink fhGhost', text: 'Copy error details' });
+      var c = el('button', { type: 'button', 'class': 'link', text: 'Copy error details' });
       c.addEventListener('click', function () { copyDetails(c, msg); });
       holder.appendChild(c);
     }
@@ -446,16 +347,12 @@
 
   function init() {
     build();
-    var help = el('button', { type: 'button', id: 'helpButton', 'class': 'fhBtn', text: 'Help' });
+    var help = el('button', { type: 'button', id: 'helpButton', 'class': 'quiet-select', text: 'Help' });
     help.addEventListener('click', function () { openHelp(); });
     var theme = document.getElementById('themeToggle');
-    if (theme && theme.parentNode) {
-      var wrap = el('div', { style: 'display:flex;align-items:center;gap:8px' });
-      theme.parentNode.insertBefore(wrap, theme);
-      wrap.appendChild(help); wrap.appendChild(theme);
-    } else { help.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:50'; document.body.appendChild(help); }
+    theme.parentNode.insertBefore(help, theme);
     watch('videoErrorText');
-    window.fetchlyHelp = { open: openHelp, find: findTopic, askLogin: askLogin, watch: watch };
+    window.fetchlyHelp = { open: openHelp, find: findTopic, watch: watch };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -81,11 +82,12 @@ class HistoryActivity : ThemedActivity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             if (e.uri != null) row.addView(button(getString(R.string.common_open), Kind.TONAL, 44) { open(e) },
                 LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-            row.addView(button(getString(R.string.hist_download_again), Kind.TONAL, 44) { again(e) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-            row.addView(button(getString(R.string.hist_remove), Kind.GHOST, 44) { History.remove(this, e.id); render() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+            row.addView(button(getString(R.string.hist_download_again), Kind.GHOST, 44) { again(e) },
+                LinearLayout.LayoutParams(0, dp(44), 1.6f).apply { marginEnd = dp(8) })
+            row.addView(button(getString(R.string.hist_remove), Kind.QUIET, 44) { History.remove(this, e.id); render() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+            for (i in 0 until row.childCount) (row.getChildAt(i) as TextView).apply { textSize = 13f; setPadding(dp(8), 0, dp(8), 0) }
             c.add(row, 12)
-            list.add(c, if (list.childCount == 0) 0 else 10)
+            list.add(c, if (list.childCount == 0) 0 else 12)
         }
         list.add(button(getString(R.string.hist_clear), Kind.DANGER) { History.clear(this); render() }, 16)
     }

@@ -52,6 +52,9 @@
     clipStart: $('clipStart'),
     clipEnd: $('clipEnd'),
     sponsorCheck: $('sponsorCheck'),
+    fitRow: $('fitRow'),
+    fitSeg: $('fitSeg'),
+    fitHint: $('fitHint'),
     historySection: $('historySection'),
     historyCount: $('historyCount'),
     historyList: $('historyList'),
@@ -83,6 +86,7 @@
       data: null,
       fetchTimer: null,     // pending auto-fetch after typing
       lastFetched: null,    // the link the current result or error belongs to
+      fit: 0,               // size limit in MB for this video, 0 = off
     },
   };
 
@@ -127,6 +131,7 @@
         const error = new Error(message);
         error.status = response.status;
         error.data = data;
+        error.retryAfter = Number(response.headers.get('retry-after')) || 0;
         throw error;
       }
       return data;
@@ -195,7 +200,7 @@
   }
 
   function validateUrl(value) {
-    if (!value) return 'Paste a link first.';
+    if (!value) return 'Paste a link first';
     let parsed;
     try {
       parsed = new URL(value);
@@ -210,6 +215,19 @@
       return 'Enter a full public web address.';
     }
     return '';
+  }
+
+  // Every link in a pasted text, each once.
+  const MAX_LINKS = 30;
+  function linksIn(text) {
+    const found = new Set();
+    text.split(/\s+|[,;]+(?=https?:\/\/)/i).forEach((word) => {
+      const link = word.replace(/^[<("'\[]+|[>)"'\],;]+$/g, '');
+      if (!/^https?:\/\//i.test(link) && !link.includes('/')) return;
+      const url = normalizeUrlInput(link);
+      if (!validateUrl(url)) found.add(url);
+    });
+    return [...found];
   }
 
   // Sites Fetchy cannot download from: say so at once instead of trying (same text as fetchy/urls.py).
@@ -228,58 +246,33 @@
   // ---------------------------------------------------------------------
   // Toasts
   // ---------------------------------------------------------------------
-  const TOAST_ICONS = {
-    success: '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
-    error: '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5m0 3h.01"/><circle cx="12" cy="12" r="9"/></svg>',
-    info: '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>',
-  };
-
-  const TOAST_STYLES = {
-    success: {
-      box: 'border-emerald-200 bg-white/95 text-slate-800 dark:border-emerald-400/20 dark:bg-[#111a2c]/95 dark:text-slate-100',
-      icon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300',
-    },
-    error: {
-      box: 'border-rose-200 bg-white/95 text-slate-800 dark:border-rose-400/20 dark:bg-[#1a1018]/95 dark:text-slate-100',
-      icon: 'bg-rose-100 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300',
-    },
-    info: {
-      box: 'border-slate-200 bg-white/95 text-slate-800 dark:border-white/10 dark:bg-[#111a2c]/95 dark:text-slate-100',
-      icon: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300',
-    },
-  };
+  const icon = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const TOAST_ICONS = { success: ['check', 'good'], error: ['alert', 'bad'], info: ['info', ''] };
 
   function toast(message, type = 'info', duration = 4200) {
     if (!els.toasts) return;
-    const style = TOAST_STYLES[type] || TOAST_STYLES.info;
     const item = document.createElement('div');
-    item.className = `pointer-events-auto toast-in flex items-start gap-3 rounded-xl border px-3.5 py-3 shadow-lg shadow-slate-900/5 backdrop-blur-xl ${style.box}`;
+    item.className = 'toast';
     item.setAttribute('role', type === 'error' ? 'alert' : 'status');
-
-    const icon = document.createElement('span');
-    icon.className = `mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${style.icon}`;
-    icon.innerHTML = TOAST_ICONS[type] || TOAST_ICONS.info;
+    item.innerHTML = icon(...(TOAST_ICONS[type] || TOAST_ICONS.info));
 
     const text = document.createElement('p');
-    text.className = 'min-w-0 flex-1 text-[12.5px] font-medium leading-5';
     text.textContent = message;
 
     const close = document.createElement('button');
     close.type = 'button';
-    close.className = 'ml-1 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:bg-white/10 dark:hover:text-white';
+    close.className = 'icon-btn small';
     close.setAttribute('aria-label', 'Dismiss notification');
-    close.innerHTML = '<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+    close.innerHTML = icon('close');
 
-    item.append(icon, text, close);
+    item.append(text, close);
     els.toasts.appendChild(item);
     while (els.toasts.children.length > 4) els.toasts.firstElementChild.remove();
 
     let timer = setTimeout(dismiss, duration);
     function dismiss() {
       clearTimeout(timer);
-      item.classList.add('opacity-0');
-      item.style.transition = 'opacity 150ms ease, transform 150ms ease';
-      item.style.transform = 'translateY(-4px)';
+      item.classList.add('out');
       setTimeout(() => item.remove(), 160);
     }
     close.addEventListener('click', dismiss);
@@ -299,7 +292,7 @@
     els.themeToggle.setAttribute('aria-label', label);
     els.themeToggle.setAttribute('title', label);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#080b14' : '#f8fafc');
+    if (meta) meta.setAttribute('content', dark ? '#141415' : '#fafafa');
     if (persist) {
       try {
         localStorage.setItem('fetchly-theme', dark ? 'dark' : 'light');
@@ -321,7 +314,6 @@
   function refreshClearButton(input, button) {
     const hasValue = Boolean(input.value.trim());
     button.classList.toggle('hidden', !hasValue);
-    button.classList.toggle('flex', hasValue);
   }
 
   function setFieldError(input, errorEl, message) {
@@ -344,6 +336,8 @@
   function requestFetch(force = false) {
     clearTimeout(state.video.fetchTimer);
     state.video.fetchTimer = null;
+    const links = linksIn(els.videoUrl.value);
+    if (links.length > 1) { openMany(links); return; }
     const value = normalizeUrlInput(els.videoUrl.value);
     if (!value || validateUrl(value)) return;   // not a link yet: wait, the blur check explains if needed
     if (!force && value === state.video.lastFetched && state.video.phase !== 'idle') return;
@@ -360,13 +354,34 @@
     clearTimeout(state.video.fetchTimer);
     state.video.fetchTimer = null;
     state.video.lastFetched = null;
-    if (['fetching', 'ready', 'error', 'playlist'].includes(state.video.phase)) {
+    if (['fetching', 'ready', 'error', 'playlist', 'many'].includes(state.video.phase)) {
       if (state.video.controller) state.video.controller.abort();
       state.video.requestSeq += 1;
       state.video.jobId = null;
       state.video.data = null;
       setVideoPhase('idle');
     }
+  }
+
+  // Several links at once (static/many.js): one quality for all, then one download row per link.
+  function openMany(links) {
+    clearTimeout(state.video.fetchTimer);
+    if (links.length > MAX_LINKS) {
+      links = links.slice(0, MAX_LINKS);
+      toast(`Only the first ${MAX_LINKS} links are used`, 'info');
+    }
+    if (window.FetchyPlaylist?.busy()) {
+      els.videoUrl.value = links.join(' ');   // kept for when the playlist is done
+      refreshClearButton(els.videoUrl, els.videoClear);
+      toast('A playlist is still downloading. Wait for it, or cancel it first.', 'info');
+      return;
+    }
+    resetVideo();
+    clearFieldError(els.videoUrl, els.videoUrlError);
+    els.videoUrl.value = links.join(' ');
+    refreshClearButton(els.videoUrl, els.videoClear);
+    setVideoPhase('many');
+    window.FetchyMany.open(links);
   }
 
   function setupUrlField(input, pasteButton, clearButton, errorEl) {
@@ -376,8 +391,15 @@
       if (input.value.trim()) scheduleFetch();
       else resetVideo();
     });
+    // A one-line field drops the line breaks of a pasted list, so read the list from the clipboard itself.
+    input.addEventListener('paste', (event) => {
+      const links = linksIn(event.clipboardData?.getData('text') || '');
+      if (links.length < 2) return;
+      event.preventDefault();
+      openMany(links);
+    });
     input.addEventListener('blur', () => {
-      if (!input.value.trim()) {
+      if (!input.value.trim() || linksIn(input.value).length > 1) {
         clearFieldError(input, errorEl);
         return;
       }
@@ -403,6 +425,8 @@
           toast('Your clipboard is empty.', 'info');
           return;
         }
+        const links = linksIn(text);
+        if (links.length > 1) { openMany(links); return; }
         input.value = text;
         clearFieldError(input, errorEl);
         refreshClearButton(input, clearButton);
@@ -448,6 +472,7 @@
     els.videoResult.hidden = !showResult;
     const playlistPanel = $('playlistPanel');
     if (playlistPanel) playlistPanel.hidden = phase !== 'playlist';
+    $('manyPanel').hidden = phase !== 'many';
   }
 
   // ---------------------------------------------------------------------
@@ -492,7 +517,7 @@
       const option = document.createElement('option');
       option.value = format.key;
       const size = format.size_bytes ? ` · ${formatBytes(format.size_bytes)}` : '';
-      const detail = format.detail ? ` — ${format.detail}` : '';
+      const detail = format.detail ? ` · ${format.detail}` : '';
       option.textContent = `${format.label}${detail}${size}`;
       els.videoQuality.appendChild(option);
     });
@@ -503,6 +528,8 @@
     if (wanted) els.videoQuality.value = wanted;
     renderPresets();
     renderSubtitles(video.subtitles || []);
+    state.video.fit = 0;
+    renderFit();
     updateFormatHint();
     els.videoQualityBlock.hidden = false;
     els.videoDownload.hidden = false;
@@ -520,44 +547,63 @@
   const PRESETS = [['best', 'Best'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['audio', 'Audio (MP3)']];
 
   // The quality option this video has for a quick choice: the best one that is not above it.
-  function presetKey(preset) {
-    const formats = state.video.data?.formats || [];
+  function presetKey(preset, formats = state.video.data?.formats || []) {
     if (preset === 'audio') return formats.some((f) => f.key === 'audio') ? 'audio' : null;
     if (preset === 'best') return formats.some((f) => f.key === 'best') ? 'best' : null;
     const limit = Number(preset);
     const heights = formats.filter((f) => f.kind === 'video' && /^\d+$/.test(f.key)).map((f) => Number(f.key));
     const fit = Math.max(0, ...heights.filter((h) => h <= limit));
-    return fit ? String(fit) : presetKey('best');
+    return fit ? String(fit) : presetKey('best', formats);
+  }
+
+  // A row of choices where one is on. choices: [value, text].
+  function drawSegments(box, choices, active, onPick) {
+    box.replaceChildren(...choices.map(([value, text]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.dir = 'auto';   // keeps "10 MB" in order on the Arabic page
+      button.setAttribute('aria-pressed', value === active ? 'true' : 'false');
+      button.addEventListener('click', () => {
+        onPick(value);
+        const again = [...box.children].find((b) => b.getAttribute('aria-pressed') === 'true');
+        if (again) again.focus();   // the row was drawn again: keep the keyboard where it was
+      });
+      return button;
+    }));
   }
 
   function renderPresets() {
     const formats = state.video.data?.formats || [];
-    const active = els.videoQuality.value;
-    els.presetRow.replaceChildren();
-    if (formats.length < 2) return;
-    const label = document.createElement('span');
-    label.className = 'mr-1 text-[12px] font-semibold text-slate-700 dark:text-slate-300';
-    label.textContent = 'Quick choice';
-    els.presetRow.appendChild(label);
-    PRESETS.forEach(([preset, text]) => {
-      // A height chip only appears when this video really has that height.
-      const key = /^\d+$/.test(preset) ? (formats.some((f) => f.key === preset) ? preset : null) : presetKey(preset);
-      if (!key) return;
-      const on = key === active;
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.textContent = text;
-      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-      chip.className = 'rounded-full border px-3 py-1 text-[12px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ' + (on
-        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-400/10 dark:text-indigo-200'
-        : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5');
-      chip.addEventListener('click', () => {
-        pref.set('preset', preset);
-        els.videoQuality.value = key;
-        renderPresets();
-        updateFormatHint();
-      });
-      els.presetRow.appendChild(chip);
+    // A height only appears when this video really has it.
+    const offered = formats.length < 2 ? [] : PRESETS.filter(([preset]) => (
+      /^\d+$/.test(preset) ? formats.some((f) => f.key === preset) : presetKey(preset)));
+    drawSegments(els.presetRow, offered, els.videoQuality.value, (preset) => {
+      pref.set('preset', preset);
+      els.videoQuality.value = preset;
+      updateFormatHint();
+    });
+  }
+
+  // Fit to size: the engine makes the finished video small enough for an app with a file limit.
+  const FIT_CHOICES = [[0, 'Off'], [10, '10 MB'], [16, '16 MB'], [25, '25 MB']];
+  const FIT_HINTS = {
+    0: 'Makes the video small enough to send in a chat or an email',
+    10: 'Fits a free Discord upload',
+    16: 'Fits a WhatsApp video',
+    25: 'Fits an email attachment',
+  };
+
+  function drawFit(seg, hint, value, onPick) {
+    drawSegments(seg, FIT_CHOICES, value, onPick);
+    hint.textContent = FIT_HINTS[value];
+  }
+
+  function renderFit() {
+    drawFit(els.fitSeg, els.fitHint, state.video.fit, (mb) => {
+      state.video.fit = mb;
+      renderFit();
+      updateFormatHint();
     });
   }
 
@@ -586,6 +632,12 @@
     const format = currentFormat();
     if (!format || format.kind === 'audio' || els.subsRow.dataset.has !== '1' || !els.subsCheck.checked) return null;
     return els.subsLang.value || null;
+  }
+
+  // The size limit in MB, or null.
+  function chosenFit() {
+    const format = currentFormat();
+    return format && format.kind !== 'audio' && !state.video.data?.is_playlist && state.video.fit ? state.video.fit : null;
   }
 
   function notifyDone(title, body) {
@@ -637,22 +689,20 @@
     els.historyList.replaceChildren();
     list.forEach((item) => {
       const row = document.createElement('li');
-      row.className = 'flex items-center gap-2 px-2 py-2.5';
       const text = document.createElement('div');
-      text.className = 'min-w-0 flex-1';
       const title = document.createElement('p');
-      title.className = 'truncate text-[13px] font-medium text-slate-800 dark:text-slate-100';
+      title.dir = 'auto';
       title.textContent = item.title || 'Untitled video';
       title.title = item.title || '';
       const meta = document.createElement('p');
-      meta.className = 'truncate text-[11.5px] text-slate-400 dark:text-slate-500';
+      meta.className = 'meta';
       meta.textContent = [item.label, shortenHost(item.url), timeAgo(item.ts)].filter(Boolean).join(' · ');
       text.append(title, meta);
 
       const again = document.createElement('button');
       again.type = 'button';
       again.textContent = 'Fetch again';
-      again.className = 'shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5';
+      again.className = 'link';
       again.addEventListener('click', () => {
         els.videoUrl.value = item.url;
         els.videoUrl.dispatchEvent(new Event('input', { bubbles: true }));
@@ -662,8 +712,8 @@
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.setAttribute('aria-label', 'Remove from history');
-      remove.className = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white';
-      remove.innerHTML = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+      remove.className = 'icon-btn small';
+      remove.innerHTML = icon('close');
       remove.addEventListener('click', () => {
         pref.set('history', JSON.stringify(readHistory().filter((h) => h.id !== item.id)));
         renderHistory();
@@ -678,7 +728,11 @@
     if (!format) return;
     renderPresets();
     els.subsRow.hidden = format.kind === 'audio' || els.subsRow.dataset.has !== '1';
-    if (format.size_bytes) {
+    els.fitRow.hidden = format.kind === 'audio' || Boolean(state.video.data?.is_playlist);
+    const fit = chosenFit();
+    if (fit) {
+      els.formatSize.textContent = `Under ${fit} MB`;
+    } else if (format.size_bytes) {
       els.formatSize.textContent = `≈ ${formatBytes(format.size_bytes)}`;
     } else {
       els.formatSize.textContent = 'Size available on download';
@@ -695,7 +749,7 @@
   function updateRowProgress(row, progress = {}) {
     const stage = progress.stage || 'downloading';
     const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
-    row.q('bar').style.width = `${percent}%`;
+    row.q('track').style.setProperty('--p', percent / 100);
     row.q('percent').textContent = `${percent.toFixed(percent > 0 && percent < 10 ? 1 : 0)}%`;
     row.q('track').setAttribute('aria-valuenow', String(Math.round(percent)));
 
@@ -703,29 +757,28 @@
     if (stage === 'queued') text = 'Waiting for other downloads…';
     else if (stage === 'processing' || stage === 'packaging') text = 'Merging video & audio…';
     else if (stage === 'starting') text = row.clip ? 'Downloading the part…' : 'Preparing download…';
+    else if (stage === 'fitting') text = 'Making it smaller…';
     else if (stage === 'complete') text = 'Finishing up…';
     row.q('stage').textContent = text;
     if (stage === 'processing' || stage === 'packaging') row.q('percent').textContent = '100%';
 
-    row.q('speed').textContent = progress.speed ? `${formatBytes(progress.speed)}/s` : '—';
+    row.q('speed').textContent = progress.speed ? `${formatBytes(progress.speed)}/s` : '';
     row.q('eta').textContent = stage === 'downloading' && progress.eta != null
       ? `${formatEta(progress.eta)} left`
-      : '—';
-    row.q('bar').classList.toggle('soft-pulse', stage === 'processing' || (row.clip && stage === 'starting'));
+      : '';
+    row.q('track').classList.toggle('busy', stage === 'processing' || (row.clip && stage === 'starting'));
     row.stage = stage;
   }
 
   async function handleVideoSubmit(event) {
     event.preventDefault();
-    // YouTube link without a login: ask first (static/help.js, once per link). The fetch goes on after the answer.
-    const link = normalizeUrlInput(els.videoUrl.value);
-    if (!event.loginAsked && !validateUrl(link) &&
-        window.fetchlyHelp?.askLogin(link, () => handleVideoSubmit({ preventDefault() {}, loginAsked: true }))) return;
     clearTimeout(state.video.fetchTimer);
     state.video.fetchTimer = null;
     // A new link while one is still being fetched: the older request is dropped below (requestSeq).
     if (state.video.phase === 'fetching' && state.video.controller) state.video.controller.abort();
 
+    const links = linksIn(els.videoUrl.value);
+    if (links.length > 1) { openMany(links); return; }
     const value = normalizeUrlInput(els.videoUrl.value);
     const validationMessage = validateUrl(value);
     if (validationMessage) {
@@ -816,6 +869,7 @@
     const start = noInfo || els.clipRow.hidden || !els.clipRow.open ? '' : els.clipStart.value.trim();
     const end = noInfo || els.clipRow.hidden || !els.clipRow.open ? '' : els.clipEnd.value.trim();
     const skipSponsors = els.sponsorCheck.checked;
+    const fit = noInfo ? null : chosenFit();
     if (start || end) subs = null;   // subtitles are not cut to the part
     const label = noInfo ? 'Best quality' : (currentFormat()?.label || '');
     const url = video.webpage_url || normalizeUrlInput(els.videoUrl.value);
@@ -827,7 +881,7 @@
     try {
       await api('/api/video/download', {
         method: 'POST',
-        body: { job_id: jobId, quality, subs, start: start || null, end: end || null, skip_sponsors: skipSponsors },
+        body: { job_id: jobId, quality, subs, start: start || null, end: end || null, skip_sponsors: skipSponsors, fit_mb: fit },
         timeout: 60000,
       });
       addDownloadRow({
@@ -835,7 +889,7 @@
         title: video.title || '',
         url,
         clip: Boolean(start || end),
-        label: [label, subs ? `subtitles: ${subs}` : '', (start || end) ? `clip ${start || '0:00'}–${end || 'end'}` : ''].filter(Boolean).join(' + '),
+        label: [label, subs ? `subtitles: ${subs}` : '', (start || end) ? `clip ${start || '0:00'}–${end || 'end'}` : '', fit ? `under ${fit} MB` : ''].filter(Boolean).join(' + '),
       });
       if (state.video.jobId === jobId) {   // still showing this video: clear it for the next link
         els.videoUrl.value = '';
@@ -860,12 +914,6 @@
   // ---------------------------------------------------------------------
   const downloads = new Map();   // job id -> row
   let downloadsTimer = null;
-  const ROW_STYLE = {
-    active: 'border-slate-200 bg-slate-50/80 dark:border-white/10 dark:bg-white/[0.035]',
-    done: 'border-emerald-200 bg-emerald-50/80 dark:border-emerald-400/20 dark:bg-emerald-400/10',
-    error: 'border-rose-200 bg-rose-50/80 dark:border-rose-400/20 dark:bg-rose-400/10',
-  };
-
   function addDownloadRow(info) {
     const node = $('dlRowTemplate').content.firstElementChild.cloneNode(true);
     const row = { ...info, node, finished: false, fails: 0, q: (name) => node.querySelector(`[data-${name}]`) };
@@ -883,18 +931,18 @@
       els.videoUrl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       requestFetch(true);
     });
-    node.className = `rounded-2xl border p-4 ${ROW_STYLE.active}`;
     updateRowProgress(row, { stage: 'queued', percent: 0 });
     downloads.set(row.id, row);
     $('downloadsList').prepend(node);
     window.fetchlyHelp?.watch?.(row.q('error-text'));   // adds "How to fix" and "Copy error details"
     refreshDownloads();
     pollDownloads();
+    return row;
   }
 
   function refreshDownloads() {
     const rows = [...downloads.values()];
-    $('downloadsSection').hidden = rows.length === 0;
+    $('downloadsSection').classList.toggle('is-empty', rows.length === 0);
     const active = rows.filter((row) => !row.finished);
     const waiting = active.filter((row) => row.stage === 'queued').length;
     const running = active.length - waiting;
@@ -906,7 +954,7 @@
   async function pollDownloads() {
     clearTimeout(downloadsTimer);
     downloadsTimer = null;
-    const active = [...downloads.values()].filter((row) => !row.finished);
+    const active = [...downloads.values()].filter((row) => !row.finished && !row.pending);
     if (!active.length) return;
     await Promise.all(active.map(async (row) => {
       try {
@@ -919,7 +967,7 @@
       }
     }));
     refreshDownloads();
-    if (!downloadsTimer && [...downloads.values()].some((row) => !row.finished)) {
+    if (!downloadsTimer && [...downloads.values()].some((row) => !row.finished && !row.pending)) {
       downloadsTimer = setTimeout(pollDownloads, 1000);
     }
   }
@@ -933,6 +981,7 @@
   }
 
   async function cancelDownload(row) {
+    if (row.pending) { endRow(row, 'cancelled'); return; }   // a link from a list that has not started yet
     const button = row.q('cancel');
     button.disabled = true;
     button.textContent = 'Cancelling…';
@@ -946,6 +995,70 @@
     }
   }
 
+  // Several links: a row for each at once, then read and start them two at a time.
+  // The server takes 30 requests a minute; when it says "wait", wait as long as it asks.
+  function downloadMany(links, preset, fitMb) {
+    askNotifyPermission();
+    const label = PRESETS.find(([key]) => key === preset)[1];
+    const fit = preset === 'audio' ? null : fitMb || null;
+    const rows = links.map((url, n) => addDownloadRow({
+      id: `link-${Date.now()}-${n}`,
+      title: url.replace(/^https?:\/\/(www\.)?/i, ''),
+      url,
+      pending: true,
+      label: [label, fit ? `under ${fit} MB` : ''].filter(Boolean).join(' + '),
+    }));
+    const queue = [...rows];
+    const worker = async () => {
+      for (let row = queue.shift(); row; row = queue.shift()) await startLink(row, preset, fit);
+    };
+    worker();
+    worker();
+  }
+
+  async function patient(row, path, options) {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await api(path, options);
+      } catch (error) {
+        if (error.status !== 429 || tries >= 5 || row.finished) throw error;
+        await new Promise((resolve) => { setTimeout(resolve, (error.retryAfter || 10) * 1000); });
+      }
+    }
+  }
+
+  async function startLink(row, preset, fit) {
+    if (row.finished) return;
+    row.q('stage').textContent = 'Fetching video details…';
+    row.stage = 'starting';
+    refreshDownloads();
+    try {
+      const { job_id: jobId, video } = await patient(row, '/api/video/info', { method: 'POST', body: { url: row.url }, timeout: 95000 });
+      if (row.finished) return;
+      const quality = presetKey(preset, video.formats);
+      if (!quality) throw new Error('This quality is not available for this video.');
+      row.title = video.title || '';
+      if (row.title) row.q('title').textContent = row.title;
+      await patient(row, '/api/video/download', {
+        method: 'POST',
+        body: { job_id: jobId, quality, skip_sponsors: els.sponsorCheck.checked, fit_mb: fit },
+        timeout: 60000,
+      });
+      downloads.delete(row.id);
+      row.id = jobId;
+      row.pending = false;
+      downloads.set(jobId, row);
+      if (row.finished) {   // cancelled in the last moment
+        api(`/api/video/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', timeout: 20000 }).catch(() => {});
+        return;
+      }
+      pollDownloads();
+    } catch (error) {
+      row.pending = false;
+      if (!row.finished) endRow(row, 'error', error.message || 'We could not fetch that video.');
+    }
+  }
+
   // Stop showing progress: 'error' (red, with Try again) or 'cancelled'.
   function endRow(row, kind, message = '') {
     row.finished = true;
@@ -953,7 +1066,6 @@
     row.q('cancel').hidden = true;
     row.q('close').hidden = false;
     if (kind === 'error') {
-      row.node.className = `rounded-2xl border p-4 ${ROW_STYLE.error}`;
       row.q('error').hidden = false;
       row.q('error-text').textContent = message;
       els.videoLive.textContent = `Download failed: ${message}`;
@@ -977,7 +1089,6 @@
 
   function finishRow(row, payload) {
     row.finished = true;
-    row.node.className = `rounded-2xl border p-4 ${ROW_STYLE.done}`;
     row.q('progress').hidden = true;
     row.q('cancel').hidden = true;
     row.q('close').hidden = false;
@@ -988,7 +1099,7 @@
     row.q('meta').textContent = `${name} · ${state.health?.playlists ? 'saved to your Downloads folder' : 'available for 1 hour'}`;
     els.videoLive.textContent = 'Download complete. Your file is ready.';
     triggerDownload(url);
-    toast('Download complete — your file is ready.', 'success');
+    toast('Your file is ready', 'success');
     addHistory({
       id: row.id,
       title: row.title || name.replace(/\.[a-z0-9]{2,5}$/i, ''),   // no details were read: use the file name
@@ -1039,8 +1150,7 @@
       showToolVersions(health.yt_dlp?.version);
       els.ffmpegWarning.hidden = Boolean(health.ffmpeg?.available);
       if (health.playlists) {   // desktop app: files are saved on this computer, nothing is deleted after an hour
-        $('heroBadgeText').textContent = 'No sign-up · Saved to your Downloads folder';
-        $('footKeepText').textContent = 'Saved to Downloads';
+        $('heroBadgeText').textContent = 'No account needed · Saved to your Downloads folder';
       }
     } catch (_) {
       // Health is advisory; don't block the UI if it fails.
@@ -1051,9 +1161,8 @@
     setupTheme();
     setupUrlField(els.videoUrl, els.videoPaste, els.videoClear, els.videoUrlError);
     const syncPlaylist = () => {
-      const isList = !state.health?.playlists && (/[?&]list=/.test(els.videoUrl.value) || /\/playlist/.test(els.videoUrl.value));
+      const isList = $('manyPanel').hidden && !state.health?.playlists && (/[?&]list=/.test(els.videoUrl.value) || /\/playlist/.test(els.videoUrl.value));
       els.videoPlaylistRow.classList.toggle('hidden', !isList);
-      els.videoPlaylistRow.classList.toggle('flex', isList);
       if (!isList) els.videoPlaylist.checked = false;
     };
     els.videoUrl.addEventListener('input', syncPlaylist);
@@ -1087,10 +1196,21 @@
   // A finished playlist is recorded and announced like a single video (see playlist.js).
   function playlistFinished(title, url, summary) {
     addHistory({ id: `pl-${Date.now()}`, title, url, label: `Playlist · ${summary}` });
-    notifyDone((window.i18n ? window.i18n.t('Playlist finished') : 'Playlist finished'), `${title} — ${summary}`);
+    notifyDone((window.i18n ? window.i18n.t('Playlist finished') : 'Playlist finished'), `${title} · ${summary}`);
   }
 
-  window.Fetchy = { api, toast, formatBytes, formatDuration, setVideoPhase, setButtonLoading, playlistFinished };
+  // The list of links has started: free the box for the next one.
+  function manyStarted(links, preset, fitMb) {
+    downloadMany(links, preset, fitMb);
+    els.videoUrl.value = '';
+    refreshClearButton(els.videoUrl, els.videoClear);
+    resetVideo();
+  }
+
+  window.Fetchy = {
+    api, toast, formatBytes, formatDuration, setVideoPhase, setButtonLoading, playlistFinished,
+    pref, icon, PRESETS, drawSegments, drawFit, unsupportedLink, resetVideo, manyStarted,
+  };
 
   init();
 })();

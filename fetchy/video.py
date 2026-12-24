@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import config, engine, playlist_zip
+from . import config, engine, fit, playlist_zip, sites
 from .config import AUDIO_KEYS, logger
 from .errors import LOGIN_HELP_BOT, FriendlyError, friendly_ytdlp_error
 from .formats import build_format_options, build_subtitle_options, extra_attempts, format_selector
@@ -63,7 +63,7 @@ def extract_video_info_sync(url: str) -> dict[str, Any]:
     options = single_video_options()
     options.update({"skip_download": True, "format": "bv*+ba/b"})
     with engine.yt_dlp.YoutubeDL(options) as ydl:
-        info = ydl.extract_info(url, download=False)
+        info = sites.extract(ydl, url)
         raw = ydl.sanitize_info(info) if isinstance(info, dict) else None
 
     if not isinstance(info, dict):
@@ -216,7 +216,7 @@ def _fetch(ydl: Any, job_id: str, url: str, info: dict[str, Any] | None) -> Any:
             logger.info("Video job %s: saved details did not work, asking the site again", job_id)
             cleanup_job_files(job_id)
             job_store.set_progress(job_id, stage="starting", percent=0.0, speed=None, eta=None)
-    return ydl.extract_info(url, download=True)
+    return sites.extract(ydl, url, download=True)
 
 
 def _run_download(
@@ -238,9 +238,18 @@ def _run_download(
     return {}
 
 
+def clip_seconds(duration: Any, clip: tuple[float, float] | None) -> float:
+    """Length of what will be downloaded (0 when it is not known)."""
+    total = coerce_float(duration) or 0.0
+    if not clip:
+        return total
+    end = min(clip[1], total) if total else clip[1]
+    return end - clip[0] if end < float("inf") else 0.0
+
+
 def download_video_sync(
     job_id: str, quality: str, subs: str | None = None, subs_auto: bool = False,
-    clip: tuple[float, float] | None = None, sponsors: bool = False,
+    clip: tuple[float, float] | None = None, sponsors: bool = False, fit_mb: int | None = None,
 ) -> None:
     job = job_store.get(job_id)
     if not job or not job.video:
@@ -265,6 +274,11 @@ def download_video_sync(
         "windowsfilenames": True,
         "restrictfilenames": True,
     })
+    if fit_mb:
+        seconds = clip_seconds(job.video.get("duration"), clip)
+        side = fit.plan(fit_mb, seconds).height if seconds else 720
+        # No bigger than what fits, and H.264 when offered: Discord and WhatsApp play it everywhere.
+        options["format_sort"] = [f"res:{side}", "vcodec:h264", "acodec:m4a"]
     if clip:   # only this part of the video; ffmpeg copies it without re-encoding (cuts at the nearest keyframe)
         options["download_ranges"] = engine.yt_dlp.utils.download_range_func(None, [clip])
         # ffmpeg downloads the part itself and does not read the Windows proxy setting that Python uses.
@@ -300,6 +314,13 @@ def download_video_sync(
         final_file = find_finished_file(job_id)
         if not final_file:
             raise FriendlyError("The download finished, but no output file was found. Please try again.", 500, "missing_output")
+        if fit_mb:
+            job_store.set_progress(job_id, stage="fitting", percent=0.0, speed=None, eta=None)
+            final_file = fit.shrink(
+                final_file, fit_mb,
+                on_percent=lambda percent: job_store.set_progress(job_id, percent=round(percent, 1)),
+                stopped=lambda: _cancelled(job_id),
+            )
         download_name = sanitize_filename(
             job.video.get("title") or "video", fallback="video", max_length=95, extension=final_file.suffix,
         )

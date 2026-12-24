@@ -1,6 +1,6 @@
 # Fetchy
 
-A polished, self-hosted video downloader built with **FastAPI**, **yt-dlp**, and **Tailwind CSS**.
+A self-hosted video downloader built with **FastAPI** and **yt-dlp**, with apps for Windows and Android.
 
 Fetchy is designed as a local, single-user utility. Paste a public video URL to preview its title, thumbnail, duration, and available qualities, then follow a live download with speed and ETA.
 
@@ -11,6 +11,9 @@ Fetchy is designed as a local, single-user utility. Paste a public video URL to 
 ## Features
 
 ### Video
+- Paste a link, choose the quality, download. Public videos need no login: when a site refuses the normal way, Fetchy tries a second public one (Reddit, Vimeo, and sites that only answer browsers).
+- **Many links at once:** paste up to 30 links and download them all with one quality.
+- **Fit to size:** keep a video under 10, 16 or 25 MB so it can be sent on Discord, WhatsApp or by email (`fit_mb` in `POST /api/video/download`).
 - Metadata-only lookup with `yt-dlp` (`extract_info(..., download=False)`) — no download until you confirm.
 - Preview card with thumbnail, title, duration, uploader, and source.
 - Grouped quality options (best, 2160p/1440p/1080p/720p/480p/360p, audio-only) with byte estimates.
@@ -49,7 +52,7 @@ License notices (ffmpeg is GPL v3, yt-dlp is Unlicense): see [THIRD_PARTY_NOTICE
 1. On your phone, open the [latest release](https://github.com/Elhour-Dev/fetchly/releases/latest) and download `Fetchy-X.Y.Z.apk` (the newest version).
 2. Open the file. Android will ask to allow installs from your browser or Files app. Allow it for this install.
 3. Share a video link to Fetchy, or paste it in the app. Videos save to your Downloads folder.
-4. Login problems? The app shows a **Log in** button. If the site blocks that, use **Import cookies.txt**. Open **Help** in the app for steps.
+4. Public videos need no login. For a private one, the app shows a **Log in** button. If the site blocks that, use **Import cookies.txt**. Open **Help** in the app for steps.
 
 Needs Android 10 or newer and a 64-bit (arm64) phone.
 
@@ -168,13 +171,15 @@ The API docs are available at <http://127.0.0.1:8001/docs>.
 │   ├── updater.py           # "Update tools" (yt-dlp)
 │   ├── cookies.py           # login cookies (file or browser)
 │   ├── ydl_options.py       # shared yt-dlp options
+│   ├── sites.py             # second ways to a public video, no login
+│   ├── fit.py               # "Fit to size": make a video small enough
 │   ├── formats.py           # quality/subtitle choices
 │   ├── video.py             # single video: info + download
 │   ├── playlist.py          # playlist queue (desktop app)
 │   ├── playlist_zip.py      # whole playlist as one ZIP (web version)
 │   └── web/                 # FastAPI app, auth, routes_*.py
-├── templates/index.html     # Tailwind UI
-├── static/                  # app.js, playlist.js, help.js, icons
+├── templates/index.html     # the page
+├── static/                  # app.css, app.js, many.js, playlist.js, help.js, font, icons
 ├── tests/                   # pytest tests
 ├── desktop/                 # Electron wrapper (Windows installer)
 ├── android/                 # Android app (Kotlin)
@@ -272,7 +277,7 @@ That is almost always FFmpeg missing from `PATH`. The audio-only and progressive
 - Public URLs only. Private, local, link-local, and reserved addresses are rejected. The guard is intentionally conservative but is not a substitute for network-level egress controls.
 - Built-in rate limits are per client IP and in-memory; they reset when the process restarts.
 - Site support changes often. Keep yt-dlp up to date (use the **Update tools** button).
-- This project uses the Tailwind CDN for a zero-build frontend. For an internet-facing deployment, compile Tailwind locally and add a proper CSP.
+- The page has no build step and loads nothing from other servers: the styles and the font are in `static/`. For an internet-facing deployment, add a proper CSP.
 - No account system, cloud storage, or persistent database by design.
 
 ---

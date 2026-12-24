@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import cookies
-from .config import USER_AGENT
+from .config import NODE_EXE, USER_AGENT, YTDLP_CACHE_DIR
 
 # The UA sent by yt-dlp for single-video info and downloads.
 YTDLP_USER_AGENT = (
@@ -13,10 +13,10 @@ YTDLP_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 
-# Keep mobile clients, but include web because yt-dlp skips android/ios
-# whenever a cookie file is loaded.
+# yt-dlp's own choice (it changes with each yt-dlp update) plus the embedded player,
+# which often still answers when YouTube asks the others to log in.
 def youtube_args() -> dict[str, Any]:
-    return {"youtube": {"player_client": ["android", "ios", "web_embedded", "tv_samsung", "web"]}}
+    return {"youtube": {"player_client": ["default", "web_embedded"]}}
 
 
 def base_options() -> dict[str, Any]:
@@ -24,7 +24,7 @@ def base_options() -> dict[str, Any]:
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "cachedir": False,
+        "cachedir": str(YTDLP_CACHE_DIR),   # keeps YouTube's solved player code, so the next video starts faster
         "socket_timeout": 30,
         "retries": 3,
         "fragment_retries": 3,
@@ -33,8 +33,10 @@ def base_options() -> dict[str, Any]:
         "extractor_retries": 2,
         "nocheckcertificate": False,
         "http_headers": {"User-Agent": USER_AGENT},
-        # YouTube often needs a JavaScript challenge solver before it shows
-        # media formats. yt-dlp fetches the EJS solver from its GitHub repo.
+        # YouTube needs a small JavaScript challenge solved before it shows the video formats.
+        # The desktop app brings its own runtime (NODE_EXE); the solver is the yt-dlp-ejs package,
+        # or yt-dlp's GitHub copy when the package does not fit this yt-dlp version.
+        "js_runtimes": {"deno": {}, "node": {"path": NODE_EXE} if NODE_EXE else {}, "bun": {}, "quickjs": {}},
         "remote_components": {"ejs:github"},
     }
     options.update(cookies.ydl_options())

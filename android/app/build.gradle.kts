@@ -12,8 +12,8 @@ android {
         applicationId = "app.fetchly.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.5.0"
+        versionCode = 22
+        versionName = "1.6.0"
         ndk { abiFilters += "arm64-v8a" }   // phone only: arm64 (small APK)
     }
 
@@ -55,4 +55,6 @@ android {
 dependencies {
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")   // the real one; Android's test jar only has empty shells
 }

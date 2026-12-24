@@ -25,7 +25,13 @@ class MainActivity : ThemedActivity() {
     private lateinit var dlBox: LinearLayout              // one card per download, newest on top
     private val cards = HashMap<Int, DlCard>()
     @Volatile private var ready = false
-    private val urlRegex = Regex("https?://\\S+")
+    private fun links() = Links.all(url.text.toString()).take(Links.MAX)
+
+    /** Puts the links in the box. Says so when there are more than one paste can take. */
+    private fun fill(found: List<String>) {
+        if (found.size > Links.MAX) Toast.makeText(this, getString(R.string.many_max, Links.MAX), Toast.LENGTH_LONG).show()
+        url.setText(found.take(Links.MAX).joinToString(" "))
+    }
 
     // Quality picker
     private var singleFor: String? = null   // a video+playlist link where "This video only" was chosen
@@ -45,9 +51,12 @@ class MainActivity : ThemedActivity() {
     private var loading = false
     private var failed = false
     private var failWhy = ""   // short reason the qualities could not be loaded (from the help topics)
-    private var ytAskedLink = ""   // the YouTube link the login question was already shown for
+    private var many: List<String> = emptyList()   // two or more links pasted: the ones that can be downloaded
+    private var manySkipped = 0                    // and how many of them cannot (playlists, stories)
+    private lateinit var fitRow: LinearLayout      // "Fit to size": a file limit for the finished video
+    private var fitMb = 0                          // 0 = off
     private var notSupported = ""   // "Not supported: ..." for an Instagram story or a Snapchat link
-    private var loadSeq = 0
+    @Volatile private var loadSeq = 0
     private var loaded: Loaded? = null   // title, length and picture of the checked video
     private lateinit var preview: LinearLayout
     private lateinit var thumbBox: android.widget.FrameLayout
@@ -75,84 +84,76 @@ class MainActivity : ThemedActivity() {
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_logo)
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        header.addView(label("Fetchy", 20f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        header.addView(label("Fetchy", 20f, bold = true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))   // pushes Help and Settings to the far side
-        header.addView(button(getString(R.string.common_help), Kind.GHOST, 40) { openHelp(null) }.apply { setPadding(dp(16), 0, dp(16), 0) },
+        header.addView(button(getString(R.string.common_help), Kind.QUIET, 40) { openHelp(null) },
             LinearLayout.LayoutParams(-2, dp(40)))
-        header.addView(button(getString(R.string.common_settings), Kind.GHOST, 40) { startActivity(Intent(this, SettingsActivity::class.java)) }
-            .apply { setPadding(dp(16), 0, dp(16), 0) }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(8) })
+        header.addView(button(getString(R.string.common_settings), Kind.QUIET, 40) { startActivity(Intent(this, SettingsActivity::class.java)) },
+            LinearLayout.LayoutParams(-2, dp(40)))
         box.add(header)
 
-        box.add(label(getString(R.string.main_tagline), 30f, bold = true), 28)
-        box.add(label(getString(R.string.main_works_with), 16f, R.color.muted), 8)
+        box.add(label(getString(R.string.main_tagline), 28f, bold = true), 32)
+        box.add(label(getString(R.string.main_works_with), 15f, R.color.muted), 8)
 
         // Big paste field + big download button.
-        url = EditText(this).apply {
+        url = field(getString(R.string.main_paste_hint), 16f).apply {
             id = R.id.url_field
-            hint = getString(R.string.main_paste_hint); setHintTextColor(col(R.color.muted)); setTextColor(col(R.color.text))
             inputType = InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT
-            setSingleLine(); textSize = 18f; minHeight = dp(64)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = shape(col(R.color.card), 16, 1, col(R.color.border))
+            setSingleLine(); typeface = font(400); setPadding(dp(16), 0, dp(16), 0)
         }
-        box.add(url, 24)
+        box.add(url, 24, -1, dp(56))
         val small = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         small.addView(button(getString(R.string.common_paste), Kind.TONAL, 44) { pasteFromClipboard() }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-        small.addView(button(getString(R.string.common_clear), Kind.GHOST, 44) { url.setText("") }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        box.add(small, 10)
+        small.addView(button(getString(R.string.common_clear), Kind.QUIET, 44) { url.setText("") }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        box.add(small, 8)
 
         qCard = card().apply { visibility = View.GONE }
         // The video's picture, length and title, above the qualities (shown once they are loaded).
-        preview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, 0, 0, dp(14)) }
+        preview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, 0, 0, dp(16)) }
         thumbBox = object : android.widget.FrameLayout(this) {
             override fun onMeasure(w: Int, h: Int) =   // 16:9, like the desktop app
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) * 9 / 16, MeasureSpec.EXACTLY))
-        }.apply { background = shape(col(R.color.border), 12); clipToOutline = true }
+        }.apply { background = shape(col(R.color.track), 8); clipToOutline = true }
         thumb = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         thumbBox.addView(thumb, android.widget.FrameLayout.LayoutParams(-1, -1))
         durBadge = label("", 12f, bold = true).apply {
-            setTextColor(android.graphics.Color.WHITE); setPadding(dp(7), dp(3), dp(7), dp(3))
+            setTextColor(android.graphics.Color.WHITE); setPadding(dp(6), dp(2), dp(6), dp(2))
             background = shape(0xB3000000.toInt(), 6)
         }
         thumbBox.addView(durBadge, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(8); bottomMargin = dp(8) })
         preview.addView(thumbBox, LinearLayout.LayoutParams(-1, -2))
         pTitle = label("", 16f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        preview.add(pTitle, 10)
+        preview.add(pTitle, 12)
         pMeta = label("", 13f, R.color.muted).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        preview.add(pMeta, 2)
+        preview.add(pMeta, 4)
         qCard.addView(preview)
         qCard.addView(label(getString(R.string.main_quality), 13f, R.color.muted, bold = true))
         qNote = label("", 14f, R.color.muted)
-        qCard.add(qNote, 6)
+        qCard.add(qNote, 4)
         qList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         qCard.add(qList, 8)
         subsRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        qCard.add(subsRow, 10)
+        qCard.add(subsRow, 12)
         clipRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         clipFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        clipOn = android.widget.CheckBox(this).apply {
-            text = getString(R.string.clip_only_part); textSize = 15f; setTextColor(col(R.color.text))
+        clipOn = check(R.string.clip_only_part).apply {
             setOnCheckedChangeListener { _, on -> show(clipFields, on) }
         }
-        fun clipInput(hintRes: Int) = EditText(this).apply {
-            hint = getString(hintRes); setHintTextColor(col(R.color.muted)); setTextColor(col(R.color.text))
-            inputType = InputType.TYPE_CLASS_TEXT; setSingleLine(); textSize = 16f
-            filters = arrayOf(android.text.InputFilter.LengthFilter(16))
-            setPadding(dp(12), 0, dp(12), 0)
-            background = shape(col(R.color.card), 12, 1, col(R.color.border))
-        }
+        fun clipInput(hintRes: Int) = field(getString(hintRes)).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(16)) }
         clipStartIn = clipInput(R.string.clip_start_hint)
         clipEndIn = clipInput(R.string.clip_end_hint)
         val clipLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         clipLine.addView(clipStartIn, LinearLayout.LayoutParams(0, dp(44), 1f))
-        clipLine.addView(label(getString(R.string.clip_to), 14f, R.color.muted), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10); marginEnd = dp(10) })
+        clipLine.addView(label(getString(R.string.clip_to), 14f, R.color.muted), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); marginEnd = dp(12) })
         clipLine.addView(clipEndIn, LinearLayout.LayoutParams(0, dp(44), 1f))
         clipFields.addView(clipLine)
-        clipFields.add(label(getString(R.string.clip_hint), 13f, R.color.muted), 4)
+        clipFields.add(label(getString(R.string.clip_hint), 13f, R.color.muted), 8)
         clipRow.addView(clipOn)
         clipRow.add(clipFields, 4)
-        qCard.add(clipRow, 10)
-        box.add(qCard, 14)
+        qCard.add(clipRow, 8)
+        fitRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        qCard.add(fitRow, 12)
+        box.add(qCard, 16)
         url.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -161,14 +162,14 @@ class MainActivity : ThemedActivity() {
         })
 
         // Hidden until the qualities are loaded (or could not be loaded): see renderQuality().
-        download = button(getString(R.string.common_download), Kind.PRIMARY, 64) { startDownload() }.apply { textSize = 19f; visibility = View.GONE }
-        box.add(download, 14, -1, dp(64))
+        download = button(getString(R.string.common_download), Kind.PRIMARY, 56) { startDownload() }.apply { textSize = 17f; visibility = View.GONE }
+        box.add(download, 16, -1, dp(56))
 
         // Downloads: one card each (progress, done, or error). Several can run; the box above stays free.
         dlBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        box.add(dlBox, 20)
-        box.add(button(getString(R.string.main_history), Kind.GHOST) { startActivity(Intent(this, HistoryActivity::class.java)) }, 20)
-        box.add(label(getString(R.string.main_saved_note), 14f, R.color.muted), 16)
+        box.add(dlBox, 24)
+        box.add(button(getString(R.string.main_history), Kind.GHOST) { startActivity(Intent(this, HistoryActivity::class.java)) }, 24)
+        box.add(label(getString(R.string.main_saved_note), 13f, R.color.muted), 12)
 
         // Once per app start: the update check screen comes before the main page.
         if (State.appUpdateChecked) setContentView(scroll)
@@ -229,20 +230,47 @@ class MainActivity : ThemedActivity() {
         if (i?.action != Intent.ACTION_SEND) return
         val shared = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
         i.action = null
-        val link = urlRegex.find(shared)?.value
-        if (link == null) { State.dls.add(0, Dl.problem(getString(R.string.main_no_link_shared), topic = "g_unsupported")); render(); return }
-        url.setText(link)   // the quality picker loads; tap Download to start
+        val found = Links.all(shared)
+        if (found.isEmpty()) { State.dls.add(0, Dl.problem(getString(R.string.main_no_link_shared), topic = "g_unsupported")); render(); return }
+        fill(found)   // the quality picker loads; tap Download to start
     }
 
     private fun pasteFromClipboard() {
         val cm = getSystemService(ClipboardManager::class.java)
         val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        val link = t?.let { urlRegex.find(it)?.value }
-        if (link != null) url.setText(link) else Toast.makeText(this, getString(R.string.main_no_link_clipboard), Toast.LENGTH_SHORT).show()
+        val found = Links.all(t.orEmpty())
+        if (found.isNotEmpty()) fill(found) else Toast.makeText(this, getString(R.string.main_no_link_clipboard), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
+    }
+
+    /** The label of a download: "720p, under 10 MB". */
+    private fun fitLabel(label: String, fit: Int) = if (fit > 0) getString(R.string.dl_label_fit, label, fit) else label
+
+    /** Several links: one download each, all with the same quality. They wait for each other in the service. */
+    private fun startMany() {
+        val opt = options?.firstOrNull { it.key == selected } ?: return
+        askNotifications()
+        State.cookiesSaved = false
+        Quality.remember(this, opt.key)
+        val fit = if (opt.audio) 0 else fitMb
+        many.forEachIndexed { i, link ->
+            startDl(Dl(State.nextId(), link, opt.format, opt.audio, opt.codec, fitLabel(opt.label, fit),
+                sponsors = Quality.sponsorsOn(this), fitMb = fit), i)
+        }
+        Toast.makeText(this, getString(R.string.many_started, many.size), Toast.LENGTH_LONG).show()
+        url.setText("")
+        loadQualities()
     }
 
     private fun startDownload() {
-        val link = urlRegex.find(url.text.toString())?.value
+        val found = links()
+        if (found.size > 1) { if (found.joinToString(" ") != loadedLink) loadQualities(); startMany(); return }
+        val link = found.firstOrNull()
         if (link == null) { Toast.makeText(this, getString(R.string.main_bad_link), Toast.LENGTH_LONG).show(); return }
         Links.unsupported(this, link)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show(); return }
         // Playlist links open the playlist screen. A link with a video and a list asks first.
@@ -254,9 +282,6 @@ class MainActivity : ThemedActivity() {
                 .show()
             return
         }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         State.cookiesSaved = false
         val opt = if (loadedLink == link) options?.firstOrNull { it.key == selected } else null
         // "Download only a part": check the times before anything starts.
@@ -281,19 +306,26 @@ class MainActivity : ThemedActivity() {
             if ((clipStart ?: 0.0) <= 0.0 && clipEnd == null) clipStart = null   // from the start to the end: the whole video
         }
         val clip = clipStart != null || clipEnd != null
+        val fit = if (opt == null || opt.audio) 0 else fitMb
+        val length = loaded?.duration ?: 0.0
+        val part = (clipEnd ?: length) - (clipStart ?: 0.0)
+        if (fit > 0 && part > 0 && Fit.plan(fit, part) == null) {
+            Toast.makeText(this, getString(R.string.fit_too_long, fit), Toast.LENGTH_LONG).show(); return
+        }
+        askNotifications()
         val sub = if (opt != null && !opt.audio && Quality.subsOn(this)) Quality.pickSub(this, subs) else null
         if (opt != null) Quality.remember(this, opt.key)
-        // The picker's saved answer gets its own copy: the next link pasted overwrites it.
+        // The picker's answer goes along in a file, so the site is not asked twice.
         val id = State.nextId()
         val info = if (opt == null) null else try {
-            java.io.File(cacheDir, "info-$id.json").also { Quality.infoFile(this).copyTo(it, true) }
+            java.io.File(cacheDir, "info-$id.json").also { it.writeText(loaded!!.json.ifEmpty { throw IllegalStateException() }) }
         } catch (_: Exception) { null }
         val dlLabel = if (opt != null && clip) getString(R.string.dl_label_clip, opt.label,
             clipStartIn.text.toString().trim().ifEmpty { "0:00" }, clipEndIn.text.toString().trim().ifEmpty { getString(R.string.clip_end_hint) })
             else opt?.label.orEmpty()
-        startDl(Dl(id, link, opt?.format ?: Quality.BEST, opt?.audio == true, opt?.codec ?: "mp3", dlLabel,
+        startDl(Dl(id, link, opt?.format ?: Quality.BEST, opt?.audio == true, opt?.codec ?: "mp3", fitLabel(dlLabel, fit),
             sub?.code, sub?.auto == true, info, if (opt != null) loaded?.title.orEmpty() else "",
-            clipStart, clipEnd, Quality.sponsorsOn(this)))
+            clipStart, clipEnd, Quality.sponsorsOn(this), fit, length))
         Toast.makeText(this, when {
             opt != null -> getString(R.string.main_started)
             failed -> getString(R.string.main_started_failed_q)
@@ -304,9 +336,9 @@ class MainActivity : ThemedActivity() {
     }
 
     /** Add a download to the list and hand it to the service (it waits if enough are running already). */
-    private fun startDl(d: Dl) {
+    private fun startDl(d: Dl, at: Int = 0) {
         State.dls.filter { !it.active }.drop(9).forEach { State.dls.remove(it) }   // keep the list short
-        State.dls.add(0, d)
+        State.dls.add(at.coerceAtMost(State.dls.size), d)
         DownloadService.start(this, d)
         render()
     }
@@ -329,20 +361,19 @@ class MainActivity : ThemedActivity() {
     /** Ask yt-dlp what this video offers (runs after a link is pasted, and again when the link changes). */
     private fun loadQualities() {
         if (starting) return   // runs again when the main page shows
-        val link = urlRegex.find(url.text.toString())?.value
-        if (link == null) ytAskedLink = ""   // the field was cleared: the same link may ask again
+        val found = links()
+        if (found.size > 1) { loadMany(found); return }
+        many = emptyList()
+        val link = found.firstOrNull()
         notSupported = link?.let { Links.unsupported(this, it) }.orEmpty()
         if (notSupported.isNotEmpty()) {   // say it at once, no check and no Download button
-            cancelLoad(); loadedLink = null; options = null; failed = false; renderQuality(); return
-        }
-        if (link != null && askYoutubeLogin(link)) {
             cancelLoad(); loadedLink = null; options = null; failed = false; renderQuality(); return
         }
         // A pure playlist link has its own screen with its own quality choice.
         if (link == null || (Pl.isList(link) && !Pl.hasVideo(link))) { cancelLoad(); loadedLink = null; options = null; failed = false; renderQuality(); return }
         if (link == loadedLink) return
         cancelLoad()
-        options = null; subs = emptyList(); failed = false; loading = true; loaded = null
+        options = null; subs = emptyList(); failed = false; loading = true; loaded = null; fitMb = 0
         clipOn.isChecked = false; clipStartIn.setText(""); clipEndIn.setText("")
         if (!ready) { renderQuality(); return }   // starts again when the tools are ready
         loadedLink = link
@@ -351,7 +382,7 @@ class MainActivity : ThemedActivity() {
         val seq = loadSeq
         thread {
             var why = ""
-            val res: Loaded? = try { Quality.fetch(this, link, "formats-$seq") } catch (e: Exception) {
+            val res: Loaded? = try { Quality.fetch(this, link, "formats-$seq") { seq != loadSeq } } catch (e: Exception) {
                 val t = Help.find((e.message ?: e.toString()).trim(), link)
                 why = if (t?.id == "g_update" && Tools.recentlyUpdated(this)) getString(R.string.common_site_unreadable) else t?.let { getString(it.simple) }.orEmpty(); null }
             runOnUiThread {
@@ -368,6 +399,22 @@ class MainActivity : ThemedActivity() {
                 renderQuality()
             }
         }
+    }
+
+    /** Several links: nothing is checked up front, one quality counts for all of them. */
+    private fun loadMany(found: List<String>) {
+        val key = found.joinToString(" ")
+        if (key == loadedLink) return
+        cancelLoad()
+        loadedLink = key; failed = false; loaded = null; subs = emptyList(); fitMb = 0
+        many = found.filter { Links.unsupported(this, it) == null && (!Pl.isList(it) || Pl.hasVideo(it)) }
+        manySkipped = found.size - many.size
+        options = Quality.playlistOptions(this).takeIf { many.isNotEmpty() }
+        notSupported = if (many.isEmpty()) getString(R.string.many_none) else ""
+        val want = Quality.remembered(this)
+        selected = if (options?.any { it.key == want } == true) want else "best"
+        clipOn.isChecked = false
+        renderQuality()
     }
 
     /** Fill in the picture, length and title above the qualities. The picture loads on its own thread. */
@@ -412,44 +459,13 @@ class MainActivity : ThemedActivity() {
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     } catch (_: Exception) { null }
 
-    /**
-     * First YouTube link while not logged in to YouTube: suggest logging in now, so the download does not fail later.
-     * Asked only once. Uses the normal login screen. True when the question is shown (the qualities load after it).
-     */
-    private fun askYoutubeLogin(link: String): Boolean {
-        val base = Cookies.baseDomain(Cookies.hostOf(link))
-        if (base != "youtube.com" && base != "youtu.be") return false
-        // Asked for every YouTube link while no YouTube login is saved, but only once per link (not again after "Not now").
-        if (link == ytAskedLink || Cookies.savedHasSession(this, "youtube.com")) return false
-        ytAskedLink = link
-        val dlg = android.app.Dialog(this)
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        val box = card(pad = 20)
-        box.addView(label(getString(R.string.yt_login_title), 20f, bold = true))
-        box.add(label(getString(R.string.yt_login_body), 15f, R.color.muted), 8)
-        box.add(label(getString(R.string.yt_login_tip), 14f, R.color.muted), 8)
-        var toLogin = false
-        box.add(button(getString(R.string.common_log_in), Kind.PRIMARY) {
-            toLogin = true; dlg.dismiss()
-            @Suppress("DEPRECATION")
-            startActivityForResult(Intent(this, LoginActivity::class.java).putExtra("url", Cookies.YOUTUBE_LOGIN), 22)
-        }, 18, -1, dp(48))
-        box.add(button(getString(R.string.main_not_now), Kind.GHOST) { dlg.dismiss() }, 8, -1, dp(48))
-        dlg.setOnDismissListener { if (!toLogin) loadQualities() }   // "Not now" or Back: go on with the link
-        dlg.setContentView(box)
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        dlg.show()
-        dlg.window?.setLayout((resources.displayMetrics.widthPixels - dp(40)).coerceAtMost(dp(400)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-        return true
-    }
-
     private fun renderQuality() {
         val has = loading || options != null || failed || notSupported.isNotEmpty()
         show(qCard, has)
         show(preview, options != null && loaded != null)
         // The Download button appears with the qualities. If they could not be loaded it appears alone and
         // downloads the best quality. A playlist-only link gets it at once: the playlist screen has its own choice.
-        val link = urlRegex.find(url.text.toString())?.value
+        val link = links().singleOrNull()
         val listOnly = link != null && Pl.isList(link) && !Pl.hasVideo(link)
         show(download, options != null || failed || listOnly || (loading && slow))
         qList.removeAllViews()
@@ -458,6 +474,8 @@ class MainActivity : ThemedActivity() {
             loading -> if (!ready) getString(R.string.q_getting_ready) else if (slow) getString(R.string.q_still_checking)
                 else getString(R.string.q_checking)
             failed -> getString(R.string.q_failed_note, if (failWhy.isNotEmpty()) failWhy else getString(R.string.q_load_failed))
+            many.isNotEmpty() -> getString(R.string.many_links, many.size) +
+                (if (manySkipped > 0) "\n" + getString(R.string.many_skipped, manySkipped) else "") + "\n" + getString(R.string.many_quality_note)
             else -> ""
         }
         qNote.setTextColor(col(if (notSupported.isNotEmpty()) R.color.err_text else R.color.muted))
@@ -466,26 +484,46 @@ class MainActivity : ThemedActivity() {
             val on = o.key == selected
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = shape(col(if (on) R.color.tonal_bg else R.color.card), 14, if (on) 2 else 1, col(if (on) R.color.accent else R.color.border))
+                minimumHeight = dp(56); setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = shape(col(if (on) R.color.tonal_bg else R.color.card), 10, if (on) 2 else 1, col(if (on) R.color.ink else R.color.border))
                 setOnClickListener { selected = o.key; renderQuality() }
             }
             row.addView(View(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
-                    if (on) setColor(col(R.color.accent))
-                    setStroke(dp(2), col(if (on) R.color.accent else R.color.border))
+                    if (on) setColor(col(R.color.ball))
+                    setStroke(dp(2), col(if (on) R.color.ink else R.color.border))
                 }
             }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
             val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            names.addView(label(o.label, 16f, if (on) R.color.tonal_text else R.color.text, bold = true))
-            names.addView(label(o.detail, 13f, R.color.muted))
+            names.addView(label(o.label, 15f, bold = true))
+            if (o.detail.isNotEmpty()) names.addView(label(o.detail, 13f, R.color.muted))
             row.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
             o.size?.let { row.addView(label("~" + Quality.size(it), 14f, R.color.muted)) }
             qList.add(row, if (qList.childCount == 0) 0 else 8)
         }
         renderSubs()
-        show(clipRow, options != null)
+        show(clipRow, options != null && many.isEmpty())
+        renderFit()
+    }
+
+    /** "Fit to size": Off or a file limit, with what the limit is good for. Not for audio. */
+    private fun renderFit() {
+        fitRow.removeAllViews()
+        val sel = options?.firstOrNull { it.key == selected }
+        show(fitRow, sel != null && !sel.audio)
+        if (sel == null || sel.audio) return
+        fitRow.addView(label(getString(R.string.fit_title), 13f, R.color.muted, bold = true))
+        val limits = listOf(0) + Fit.LIMITS
+        fitRow.add(segmented(limits.map { if (it == 0) getString(R.string.fit_off) else getString(R.string.fit_mb, it) }, limits.indexOf(fitMb)) { i ->
+            fitMb = limits[i]; renderFit()
+        }, 8)
+        fitRow.add(label(getString(when (fitMb) {
+            10 -> R.string.fit_hint_10
+            16 -> R.string.fit_hint_16
+            25 -> R.string.fit_hint_25
+            else -> R.string.fit_hint_off
+        }), 13f, R.color.muted), 8)
     }
 
     /** "Embed subtitles" switch and language button; only for video qualities of a video that has subtitles. */
@@ -495,8 +533,7 @@ class MainActivity : ThemedActivity() {
         val has = sel != null && !sel.audio && subs.isNotEmpty()
         show(subsRow, has)
         if (!has) return
-        subsRow.addView(android.widget.CheckBox(this).apply {
-            text = getString(R.string.subs_embed); textSize = 15f; setTextColor(col(R.color.text))
+        subsRow.addView(check(R.string.subs_embed).apply {
             isChecked = Quality.subsOn(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Quality.setSubsOn(this@MainActivity, on) }
         })
@@ -506,7 +543,7 @@ class MainActivity : ThemedActivity() {
                 .setItems(subs.map { if (it.name == it.code) it.code else "${it.name} (${it.code})" }.toTypedArray()) { _, i ->
                     Quality.setSubLang(this, subs[i].code); renderSubs()
                 }.show()
-        }, 6, -1, dp(40))
+        }, 4, -1, dp(40))
     }
 
     private fun show(v: View, on: Boolean) { v.visibility = if (on) View.VISIBLE else View.GONE }
@@ -527,12 +564,12 @@ class MainActivity : ThemedActivity() {
     private inner class DlCard(val d: Dl) {
         val root = card()
         val name = label("", 13f, R.color.muted, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        val title = label("", 17f, bold = true)
-        val sub = label("", 15f)
+        val title = label("", 16f, bold = true)
+        val sub = label("", 14f)
         val bar = progressBar()
         val spin = android.widget.ProgressBar(this@MainActivity).apply {
             isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.accent))
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
         }
         val cancel = button(getString(R.string.dl_cancel), Kind.GHOST) { DownloadService.cancel(d) }
         val logIn = button(getString(R.string.common_log_in), Kind.PRIMARY) {
@@ -547,9 +584,9 @@ class MainActivity : ThemedActivity() {
         private var autoClose = false
 
         init {
-            root.addView(name); root.add(title, 2); root.add(sub, 4)
-            root.add(bar, 12, -1, dp(8)); root.add(spin, 12, dp(28), dp(28))
-            root.add(cancel, 14); root.add(logIn, 14); root.add(retryBtn, 14)
+            root.addView(name); root.add(title, 4); root.add(sub, 4)
+            root.add(bar, 12, -1, dp(16)); root.add(spin, 12, dp(28), dp(28))
+            root.add(cancel, 16); root.add(logIn, 16); root.add(retryBtn, 16)
             root.add(fix, 8); root.add(copy, 8); root.add(close, 8)
         }
 
@@ -559,7 +596,7 @@ class MainActivity : ThemedActivity() {
             val waiting = p == Dl.Phase.QUEUED
             name.text = d.name.ifEmpty { Cookies.hostOf(d.url).removePrefix("www.") }
             show(name, name.text.isNotEmpty())
-            val downloading = running && d.stage == State.Stage.DOWNLOAD
+            val downloading = running && (d.stage == State.Stage.DOWNLOAD || d.fitting)
             show(bar, downloading)                            // a real progress bar only while bytes are coming in
             show(spin, (running && !downloading) || waiting)  // spinner while waiting, fetching info, or finishing
             show(cancel, running || waiting)
@@ -574,7 +611,8 @@ class MainActivity : ThemedActivity() {
                 }
                 Dl.Phase.RUNNING -> {
                     tint(R.color.card, R.color.border, R.color.text, R.color.muted)
-                    when (d.stage) {
+                    if (d.fitting) { title.text = getString(R.string.fit_working, d.fitMb); sub.text = "${d.percent}%" }
+                    else when (d.stage) {
                         State.Stage.FETCH -> { title.text = getString(R.string.dl_fetching); sub.text = "" }
                         State.Stage.DOWNLOAD -> { title.text = getString(R.string.common_downloading); sub.text = d.item + "${d.percent}%" }
                         else -> { title.text = getString(R.string.common_finishing); sub.text = getString(R.string.dl_merging) }
@@ -593,7 +631,7 @@ class MainActivity : ThemedActivity() {
                     else {
                         val fresh = d.helpTopic == "g_update" && Tools.recentlyUpdated(this@MainActivity)
                         title.text = if (fresh) getString(R.string.common_site_unreadable) else d.errorShort
-                        val at = d.failedStage?.let { failedWhile(it) } ?: ""
+                        val at = if (d.errorShort == d.errorDetails) "" else d.failedStage?.let { failedWhile(it) } ?: ""
                         val base = Cookies.baseDomain(Cookies.hostOf(d.url))
                         val loggedIn = Cookies.sessionNames(base) != null && Cookies.savedHasSession(this@MainActivity, base)
                         sub.text = (if (fresh) getString(R.string.err_fresh) + " "
@@ -669,11 +707,6 @@ class MainActivity : ThemedActivity() {
                 }
                 LoginActivity.RESULT_IMPORT -> @Suppress("DEPRECATION") startActivityForResult(Cookies.pickIntent(), 20)
             }
-            return
-        }
-        if (requestCode == 22) {   // login suggested for the first YouTube link: then load the qualities
-            if (resultCode == LoginActivity.RESULT_IMPORT) @Suppress("DEPRECATION") startActivityForResult(Cookies.pickIntent(), 20)
-            else loadQualities()
             return
         }
         if (requestCode != 20) return

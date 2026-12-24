@@ -1,23 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Same palette as the web app: slate neutrals, indigo accent. -->
+<!-- Same palette as the web app: graphite neutrals and one tennis-ball accent. "ink" is the accent as text, ring or fill on a surface. -->
 <resources>
-    <color name="bg">#F8FAFC</color>
+    <color name="bg">#FAFAFA</color>
     <color name="card">#FFFFFF</color>
-    <color name="border">#E2E8F0</color>
-    <color name="text">#0F172A</color>
-    <color name="muted">#64748B</color>
-    <color name="accent">#4F46E5</color>
-    <color name="on_accent">#FFFFFF</color>
-    <color name="tonal_bg">#EEF2FF</color>
-    <color name="tonal_text">#4338CA</color>
-    <color name="track">#E2E8F0</color>
-    <color name="err_bg">#FFF1F2</color>
-    <color name="err_border">#FECDD3</color>
-    <color name="err_text">#9F1239</color>
-    <color name="ok_bg">#ECFDF5</color>
-    <color name="ok_border">#A7F3D0</color>
-    <color name="ok_text">#065F46</color>
-    <color name="tip_bg">#FFFBEB</color>
-    <color name="tip_border">#FDE68A</color>
-    <color name="tip_text">#92400E</color>
+    <color name="border">#1A171717</color>
+    <color name="text">#171717</color>
+    <color name="muted">#525252</color>
+    <color name="accent">#CDE23C</color>
+    <color name="on_accent">#1C2203</color>
+    <color name="ink">#4B6B12</color>
+    <color name="ball">#BFD42D</color>
+    <color name="grass">#8AA53A</color>
+    <color name="tonal_bg">#F0F0F1</color>
+    <color name="tonal_text">#171717</color>
+    <color name="track">#E8E8E9</color>
+    <color name="picked">#FFFFFF</color>
+    <color name="err_bg">#FDF3F3</color>
+    <color name="err_border">#F0D2D2</color>
+    <color name="err_text">#B92525</color>
+    <color name="ok_bg">#F4F8F2</color>
+    <color name="ok_border">#D3E3CE</color>
+    <color name="ok_text">#146C34</color>
+    <color name="tip_bg">#FBF6EA</color>
+    <color name="tip_border">#EADDBA</color>
+    <color name="tip_text">#7A5000</color>
 </resources>

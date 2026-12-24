@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from .. import config
+from .. import config, fit
 from ..config import AUDIO_KEYS, IMAGE_ACCEPT, IMAGE_EXTENSIONS, logger
 from ..errors import FriendlyError, friendly_ytdlp_error, strip_ansi
 from ..formats import BEST_ONLY_FORMATS, format_selector
@@ -24,7 +24,7 @@ from ..playlist_zip import extract_playlist_info_sync
 from ..ratelimit import rate_limit
 from ..urls import ensure_public_url, unsupported_link
 from ..utils import parse_clock, utc_now
-from ..video import DOWNLOAD_POOL, download_video_sync, extract_video_info_sync
+from ..video import DOWNLOAD_POOL, clip_seconds, download_video_sync, extract_video_info_sync
 
 router = APIRouter()
 
@@ -41,6 +41,7 @@ class VideoDownloadRequest(BaseModel):
     start: str | None = Field(default=None, max_length=16)  # download only a part: "1:20"
     end: str | None = Field(default=None, max_length=16)    # ... to "2:45" (empty = to the end)
     skip_sponsors: bool = False                              # YouTube: cut out sponsor segments (SponsorBlock)
+    fit_mb: int | None = None                                # make the video smaller than this many MB
 
 
 def get_job_or_404(job_id: str) -> Job:
@@ -168,6 +169,13 @@ async def video_download(payload: VideoDownloadRequest) -> dict[str, Any]:
     if subs and (subs not in sub_options or payload.quality in AUDIO_KEYS):
         subs = None   # unknown language, or audio-only: nothing to embed
     clip = None if job.video.get("is_playlist") else _clip_range(payload.start, payload.end, job.video.get("duration"))
+    fit_mb = None if payload.quality in AUDIO_KEYS or job.video.get("is_playlist") else payload.fit_mb
+    if fit_mb is not None:
+        if fit_mb not in fit.LIMITS_MB:
+            raise FriendlyError("Choose one of the size limits.", 400, "invalid_size")
+        seconds = clip_seconds(job.video.get("duration"), clip)
+        if seconds:
+            fit.plan(fit_mb, seconds)   # too long for this limit: say it before downloading
     job_store.update(
         job.id,
         state="downloading",
@@ -184,7 +192,7 @@ async def video_download(payload: VideoDownloadRequest) -> dict[str, Any]:
     )
     subs_auto = bool(subs and sub_options[subs]["auto"])
     asyncio.get_running_loop().run_in_executor(
-        DOWNLOAD_POOL, download_video_sync, job.id, payload.quality, subs, subs_auto, clip, payload.skip_sponsors,
+        DOWNLOAD_POOL, download_video_sync, job.id, payload.quality, subs, subs_auto, clip, payload.skip_sponsors, fit_mb,
     )
     return {"job_id": job.id, "state": "downloading"}
 

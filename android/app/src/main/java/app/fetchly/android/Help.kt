@@ -21,6 +21,8 @@ object Help {
 
     val guides = listOf(
         Guide("download", R.string.help_g_download_title, R.array.help_g_download_steps, R.string.help_g_download_note),
+        Guide("many", R.string.help_g_many_title, R.array.help_g_many_steps, R.string.help_g_many_note),
+        Guide("fit", R.string.help_g_fit_title, R.array.help_g_fit_steps, R.string.help_g_fit_note),
         Guide("playlist", R.string.help_g_playlist_title, R.array.help_g_playlist_steps, R.string.help_g_playlist_note),
         Guide("login", R.string.help_g_login_title, R.array.help_g_login_steps, R.string.help_g_login_note),
         Guide("find", R.string.help_g_find_title, R.array.help_g_find_steps),

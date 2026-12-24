@@ -94,7 +94,7 @@ fun Activity.showStartScreen(onDone: () -> Unit) {
     box.add(status, 6, -2)
     val spin = android.widget.ProgressBar(this).apply {
         isIndeterminate = true
-        indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.accent))
+        indeterminateTintList = android.content.res.ColorStateList.valueOf(col(R.color.ink))
     }
     box.add(spin, 18, dp(32), dp(32))
     setContentView(scroll)

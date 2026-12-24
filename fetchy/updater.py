@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import shutil
 import subprocess
 import sys
 import threading
+from importlib import metadata
+from pathlib import Path
 from typing import Any
 
 from . import engine
@@ -26,6 +29,25 @@ def _timeout_error() -> FriendlyError:
     return FriendlyError("The update took too long. Check your internet and try again.", 504, "update_timeout")
 
 
+def _install(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-U", "--disable-pip-version-check", *args],
+        capture_output=True, text=True, timeout=300,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def _solver_for(folder: Path) -> str | None:
+    """The YouTube solver version that the yt-dlp in this folder asks for, like "yt-dlp-ejs==0.9.0"."""
+    for dist in metadata.distributions(path=[str(folder)]):
+        if (dist.metadata["Name"] or "").lower() == "yt-dlp":
+            for need in dist.requires or []:
+                found = re.match(r"yt-dlp-ejs==[\w.]+", need)
+                if found:
+                    return found[0]
+    return None
+
+
 def _update_desktop(before: str | None) -> dict[str, Any]:
     """Desktop app: install the new yt-dlp into the app data folder, keep a backup,
     and go back to the old version if anything fails. No admin rights needed."""
@@ -34,12 +56,10 @@ def _update_desktop(before: str | None) -> dict[str, Any]:
     TOOLS_DIR.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(new, ignore_errors=True)
     try:
-        proc = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-U", "--disable-pip-version-check",
-             "--target", str(new), "yt-dlp"],
-            capture_output=True, text=True, timeout=300,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        proc = _install(["--target", str(new), "yt-dlp"])
+        solver = _solver_for(new) if proc.returncode == 0 else None
+        if solver and _install(["--target", str(new), "--no-deps", solver]).returncode != 0:
+            logger.warning("Could not install %s; yt-dlp will load its solver from GitHub", solver)
     except subprocess.TimeoutExpired:
         shutil.rmtree(new, ignore_errors=True)
         raise _timeout_error() from None
@@ -75,10 +95,7 @@ def _update_desktop(before: str | None) -> dict[str, Any]:
 
 def _update_with_pip(before: str | None) -> dict[str, Any]:
     try:
-        proc = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-U", "--disable-pip-version-check", "yt-dlp"],
-            capture_output=True, text=True, timeout=300,
-        )
+        proc = _install(["yt-dlp[default,curl-cffi]"])
     except subprocess.TimeoutExpired:
         raise _timeout_error() from None
     if proc.returncode != 0:

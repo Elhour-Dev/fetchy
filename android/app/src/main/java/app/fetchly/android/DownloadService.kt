@@ -105,6 +105,9 @@ class DownloadService : Service() {
         val subs = if (clip) null else d.subs   // subtitles are not cut to the part: they would be out of sync
         val subsAuto = d.subsAuto
         val sponsors = d.sponsors && !clip   // a clip has its own times: no segments cut out of it
+        val fitMb = if (audio) 0 else d.fitMb
+        val length = if (clip && d.clipEnd != null) d.clipEnd - (d.clipStart ?: 0.0)
+            else if (d.seconds > 0) d.seconds - (d.clipStart ?: 0.0) else 0.0
         val playlist = false   // whole playlists have their own screen and service
         val dir = File(cacheDir, "job-${d.id}")
         d.stage = State.Stage.FETCH; d.percent = 0; d.text = getString(R.string.dl_fetching)
@@ -114,10 +117,13 @@ class DownloadService : Service() {
             Tools.init(this)
             // x = the extras: cover art and tags for audio, embedded subtitles for video.
             fun request(fmt: String, aud: Boolean, x: Boolean, info: File? = null) =
-                (if (info != null) YoutubeDLRequest(emptyList()).apply { addOption("--load-info-json", info.absolutePath) }
-                else YoutubeDLRequest(url)).apply {
+                Tools.request(this, url, info).apply {
                 if (playlist) { addOption("--yes-playlist"); addOption("--ignore-errors") } else addOption("--no-playlist")
                 addOption("-f", fmt)
+                if (fitMb > 0) {   // no bigger than what fits, and H.264 when offered: chat apps play it everywhere
+                    val side = if (length > 0) Fit.plan(fitMb, length)?.height ?: 240 else 720
+                    addOption("-S", "res:$side,vcodec:h264,acodec:m4a")
+                }
                 if (aud) {
                     addOption("-x"); addOption("--audio-format", codec)
                     if (codec == "mp3") addOption("--audio-quality", "192K")
@@ -138,13 +144,9 @@ class DownloadService : Service() {
                 }
                 if (x && sponsors) addOption("--sponsorblock-remove", "sponsor")
                 addOption("--no-mtime")
-                addOption("--socket-timeout", "60")
                 addOption("-N", "4")   // pieces of HLS/DASH videos 4 at a time
-                addOption("--cache-dir", Tools.ytCache(this@DownloadService).absolutePath)
                 addOption("--trim-filenames", "120")
                 addOption("-o", dir.absolutePath + (if (playlist) "/%(playlist_index)03d - %(title).70s [%(id)s].%(ext)s" else "/%(title).80s [%(id)s].%(ext)s"))
-                val c = Tools.cookiesFile(this@DownloadService)
-                if (c.exists()) addOption("--cookies", c.absolutePath)
             }
             var last = -1
             val progress: (Float, Long, String?) -> Unit = { p, _, line ->
@@ -185,7 +187,14 @@ class DownloadService : Service() {
                         dir.deleteRecursively(); dir.mkdirs(); d.stage = State.Stage.FETCH; d.percent = 0; last = -1
                     }
                 }
-                execute(request(fmt, aud, x))
+                try { execute(request(fmt, aud, x)) }
+                catch (e: Exception) {
+                    val other = File(cacheDir, "job-${d.id}.json")
+                    try {
+                        if (d.cancelled || !SecondWay.find(this, url, other) { d.cancelled }) throw e
+                        execute(request(fmt, aud, x, other))
+                    } finally { other.delete() }
+                }
             }
             // Cover art / subtitles are a bonus: if adding them fails, download again without them.
             val extras = !playlist && (audio || subs != null || sponsors)
@@ -223,7 +232,15 @@ class DownloadService : Service() {
             var openMime: String? = null
             val name = if (playlist) { files.forEach { saveToDownloads(it) }; getString(R.string.dl_files_n, files.size) }
                 else {
-                    val f = files.maxByOrNull { it.length() }!!
+                    var f = files.maxByOrNull { it.length() }!!
+                    if (fitMb > 0) {
+                        d.text = getString(R.string.fit_working, fitMb); State.changed()
+                        f = Fit.shrink(this, f, fitMb, { pct ->
+                            if (pct != d.percent || !d.fitting) { d.fitting = true; d.percent = pct; State.changed(); notifyThrottled() }
+                        }, { d.cancelled })
+                        d.fitting = false
+                        if (d.cancelled) throw IllegalStateException("Cancelled")
+                    }
                     val saved = saveToDownloads(f)
                     openUri = saved.uri; openMime = saved.mime
                     f.name
@@ -239,11 +256,12 @@ class DownloadService : Service() {
                 State.dls.remove(d)   // a cancelled download leaves no card behind
             } else {
                 val raw = (e.message ?: e.toString()).trim()
-                val topic = Help.find(raw, url)
+                val topic = if (e is ShownError) null else Help.find(raw, url)
+                d.fitting = false
                 d.failedStage = d.stage
                 d.helpTopic = topic?.id
                 d.needsLogin = topic?.login == true
-                d.errorShort = topic?.let { getString(it.simple) } ?: getString(R.string.common_download_failed)
+                d.errorShort = if (e is ShownError) raw else topic?.let { getString(it.simple) } ?: getString(R.string.common_download_failed)
                 d.errorDetails = raw
                 d.sessionCode = 0
                 val base = Cookies.baseDomain(Cookies.hostOf(url))
